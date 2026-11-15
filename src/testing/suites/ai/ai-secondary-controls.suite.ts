@@ -95,8 +95,8 @@ export function registerAiSecondaryControlsTests(test: TestFn): void {
     assert.doesNotMatch(rr, /text-\[var\(--muted\)\][^'"`]*text-\[var\(--warn\)\]/, '灯泡颜色不得靠类名叠加实现');
     assert.ok(!rr.includes('text-amber') && !/text-\[#[0-9a-f]{3,8}\]/i.test(rr), '黄色须走 --warn 令牌，不得用调色板色或写死色值（深色主题会失真）');
     // 耗时口径：思考中不得出现任何秒数（旧版写「约 ${sec}s」而 sec 恒为 0 → 界面宣称「想了 0 秒」）
-    assert.ok(rr.includes('正在思考 · ${chars} 字'), '思考中须为语义化提示（正在思考 · N 字）');
-    assert.ok(rr.includes('首字约 ${sec}s · ${chars} 字'), '定稿后口径须为「首字约 Ns」（测的是首包时间，不是纯思考时长）');
+    assert.ok(rr.includes('深度推演中 · ${reasoningElapsed}s · ${chars.toLocaleString()} 字'), '思考中须显示实时阶段与字数');
+    assert.ok(rr.includes('▸ 已深度思考 ${sec}s（共 ${chars.toLocaleString()} 字，点击展开完整推演）'), '定稿后须为已深度思考摘要');
     assert.doesNotMatch(rr.replace(/\/\*[\s\S]*?\*\//g, ''), /（约 \$\{sec\}s \(≈\$\{sec\}s/, '旧写法「约 Ns」不得回潮（口径已改为「首字约 Ns」）');
     assert.ok(rr.includes('const settled = sec > 0'), '思考/定稿必须由 sec 是否定稿来分派（sec=0 即未定稿）');
     assert.ok(

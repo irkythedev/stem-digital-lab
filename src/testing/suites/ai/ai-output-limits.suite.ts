@@ -202,8 +202,8 @@ export function registerAiOutputLimitsTests(test: TestFn, testAsync: TestFn): vo
     const ai = readAiPanel();
     assert.ok(ai.includes('markStopped(stripThinkingFromHistory(accText), lang)'), '停止路径必须先清洗 accText');
     assert.ok(ai.includes('reasoningCharsLocal'), 'reasoning 只累计字数');
-    assert.ok(ai.includes('reasoningText.slice(0, 4000)'), '会话内须保留 reasoning 供开关回看');
-    assert.ok(ai.includes("{ text: reasoningText.slice(0, 4000), sec: reasoningSecLocal }"), '会话映射存 reasoning 供开关回看');
+    assert.ok(!ai.includes('reasoningText.slice(0, 4000)'), '会话内不得伪造 4000 字上限，必须保留真实思考长度');
+    assert.ok(ai.includes('{ text: reasoningText, sec: reasoningSecLocal }'), '会话映射须存完整 reasoning 供开关回看');
   });
 
   test('listHistory 旧数据清洗 + saveHistory 防御性清洗（实际 localStorage 序列化）', () => {

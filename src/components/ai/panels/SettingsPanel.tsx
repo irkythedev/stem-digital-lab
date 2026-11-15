@@ -88,6 +88,7 @@ const PROVIDER_BRAND_CLS: Record<string, string> = {
   moonshot: 'text-[var(--brand-kimi)]',
   zhipu: 'text-[var(--brand-zhipu)]',
   volcengine: 'text-[var(--brand-doubao)]',
+  hunyuan: 'text-[var(--brand-hunyuan)]',
   custom: 'text-[var(--muted)]',
 };
 

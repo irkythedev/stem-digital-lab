@@ -4,7 +4,7 @@
  *
  * 应用外壳：路由 + 全局 Provider。
  */
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AppProvider, useApp } from './lib/app-context';
 import Header from './components/layout/Header';
@@ -48,6 +48,76 @@ function AiPanelHost() {
     <Suspense fallback={null}>
       <AiAssistant />
     </Suspense>
+  );
+}
+
+/**
+ * 内网性能 HUD：非 eager glob。只有 Alt+P 或 sessionStorage 已开启时才加载，
+ * 公网树没有 src/internal/perf 文件时 glob 为空，不产生任何 chunk 或运行时。
+ */
+const PERF_HUD_PATH = './internal/perf/InternalPerfHud.tsx';
+const PERF_HUD_ENABLED_KEY = 'stem:perf-hud';
+type PerfHudProps = { onClose?: () => void };
+const perfHudLoaders = import.meta.glob('./internal/perf/InternalPerfHud.tsx') as Record<
+  string,
+  () => Promise<{ default: ComponentType<PerfHudProps> }>
+>;
+type PerfToggleProps = { enabled: boolean; onToggle: () => void };
+const perfToggleModules = import.meta.glob('./internal/perf/InternalPerfToggle.tsx', { eager: true }) as Record<
+  string,
+  { default?: ComponentType<PerfToggleProps> }
+>;
+const InternalPerfToggle = perfToggleModules['./internal/perf/InternalPerfToggle.tsx']?.default;
+
+function PerfHudHost() {
+  const [enabled, setEnabled] = useState(() => {
+    try { return typeof window !== 'undefined' && window.sessionStorage.getItem(PERF_HUD_ENABLED_KEY) === '1'; } catch { return false; }
+  });
+  const [Hud, setHud] = useState<ComponentType<PerfHudProps> | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const loader = perfHudLoaders[PERF_HUD_PATH];
+    if (!loader) return;
+    let alive = true;
+    void loader().then((mod) => { if (alive) setHud(() => mod.default); }).catch(() => { /* 内网文件缺失时静默 */ });
+    return () => { alive = false; };
+  }, [enabled]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      // macOS 的 Option+P 会先产生「π」而不是「p」，必须用物理键位 event.code 识别；
+      // 同时保留 p/P 兜底，兼容 Windows / Linux 与不同输入法。
+      const isPKey = event.code === 'KeyP' || event.key === 'p' || event.key === 'P' || event.key === 'π';
+      if (event.altKey && isPKey) {
+        event.preventDefault();
+        setEnabled((prev) => {
+          const next = !prev;
+          try { window.sessionStorage[next ? 'setItem' : 'removeItem'](PERF_HUD_ENABLED_KEY, '1'); } catch { /* ignore */ }
+          return next;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <>
+      {InternalPerfToggle ? (
+        <InternalPerfToggle
+          enabled={enabled}
+          onToggle={() => {
+            setEnabled((prev) => {
+              const next = !prev;
+              try { window.sessionStorage[next ? 'setItem' : 'removeItem'](PERF_HUD_ENABLED_KEY, '1'); } catch { /* ignore */ }
+              return next;
+            });
+          }}
+        />
+      ) : null}
+      {enabled && Hud ? <Hud onClose={() => {
+        setEnabled(false);
+        try { window.sessionStorage.removeItem(PERF_HUD_ENABLED_KEY); } catch { /* ignore */ }
+      }} /> : null}
+    </>
   );
 }
 
@@ -224,6 +294,7 @@ export default function App({ initialFallbackHtml = '' }: { initialFallbackHtml?
         <AppErrorBoundary resetKey={location.pathname}>
           <AiPanelHost />
         </AppErrorBoundary>
+        <PerfHudHost />
       </div>
       </AiProvider>
     </AppProvider>

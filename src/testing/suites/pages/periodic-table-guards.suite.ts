@@ -891,12 +891,12 @@ export function registerPeriodicTableTests(test: TestFn, testAsync: TestFn): voi
         for (const bad of ['阿里云', '月之暗面', '火山方舟', '深度求索']) {
           assert.ok(!names.some((n) => n.includes(bad)), `服务商名称不得再含「${bad}」这类公司名`);
         }
-        assert.equal(names.length, 6, `6 个服务商都须有中文名（实测 ${names.length}）`);
-        assert.equal(namesEn.length, 6, '每个服务商都须有英文名（en-US 用商标写法）');
-        for (const n of ['DeepSeek', '通义千问 Qwen', 'Kimi', '智谱 GLM', '豆包 Doubao', '自定义']) {
+        assert.equal(names.length, 7, `7 个服务商都须有中文名（实测 ${names.length}）`);
+        assert.equal(namesEn.length, 7, '每个服务商都须有英文名（en-US 用商标写法）');
+        for (const n of ['DeepSeek', '通义千问 Qwen', 'Kimi', '智谱 GLM', '豆包 Doubao', '腾讯混元', '自定义']) {
           assert.ok(names.includes(n), `中文名须为「${n}」`);
         }
-        for (const n of ['DeepSeek', 'Qwen', 'Kimi', 'Zhipu GLM', 'Doubao']) {
+        for (const n of ['DeepSeek', 'Qwen', 'Kimi', 'Zhipu GLM', 'Doubao', 'Tencent Hunyuan']) {
           assert.ok(namesEn.includes(n), `英文名须为「${n}」`);
         }
         assert.match(cfgSrc, /export function providerLabel\(p: AiProvider, lang: 'zh' \| 'en'\): string/, '须有唯一的取名函数，避免两处各写一套');
@@ -928,6 +928,7 @@ export function registerPeriodicTableTests(test: TestFn, testAsync: TestFn): voi
           moonshot: 'platform.moonshot.cn',
           zhipu: 'open.bigmodel.cn',
           volcengine: 'console.volcengine.com',
+          hunyuan: 'cloud.tencent.com',
         };
         for (const [id, host] of Object.entries(DOC_HOSTS)) {
           const url = byId[id]?.docUrl;
@@ -945,7 +946,7 @@ export function registerPeriodicTableTests(test: TestFn, testAsync: TestFn): voi
         const icoSrc = readSrc('src/components/ui/ProviderIcon.tsx', 'utf8');
         assert.match(icoSrc, /viewBox="0 0 24 24"/, '品牌标须为 24 栅格');
         assert.match(icoSrc, /fill="currentColor"/, '品牌标须继承文字色（不写死品牌色）');
-        for (const id of ['deepseek', 'qwen', 'kimi', 'zhipu', 'doubao']) {
+        for (const id of ['deepseek', 'qwen', 'kimi', 'zhipu', 'doubao', 'hunyuan']) {
           assert.ok(icoSrc.includes('  ' + id + ': ['), `须内联 ${id} 的品牌标`);
         }
         // 智谱：官方现行标是几何折线 Z（z.ai 站内 logo / open.bigmodel.cn favicon 同一造型）。
@@ -957,7 +958,7 @@ export function registerPeriodicTableTests(test: TestFn, testAsync: TestFn): voi
         // 品牌色：logo 默认仍继承 --muted，只在悬停 / 已选时点亮（令牌定义在 index.css，两套明暗取值）
         const cssBrand = readSrc('src/index.css', 'utf8');
         // 智谱官方标是纯黑白，所以它不染品牌色、直接继承 --fg；其余四家必须是实色
-        for (const b of ['deepseek', 'qwen', 'kimi', 'doubao']) {
+        for (const b of ['deepseek', 'qwen', 'kimi', 'doubao', 'hunyuan']) {
           assert.match(cssBrand, new RegExp(`--brand-${b}: #[0-9a-f]{6};`), `须定义 --brand-${b}（浅色实色）`);
         }
         assert.match(
@@ -980,7 +981,7 @@ export function registerPeriodicTableTests(test: TestFn, testAsync: TestFn): voi
           const h = mx === v[0] ? (v[1] - v[2]) / d + (v[1] < v[2] ? 6 : 0) : mx === v[1] ? (v[2] - v[0]) / d + 2 : (v[0] - v[1]) / d + 4;
           return h * 60;
         };
-        const lightBrands = ['deepseek', 'qwen', 'kimi', 'doubao'].map(
+        const lightBrands = ['deepseek', 'qwen', 'kimi', 'doubao', 'hunyuan'].map(
           (b) => cssBrand.match(new RegExp(`^  --brand-${b}: (#[0-9a-f]{6});`, 'm'))?.[1] as string,
         );
         assert.ok(lightBrands.every(Boolean), '四个实色品牌色须写在 :root 首列');

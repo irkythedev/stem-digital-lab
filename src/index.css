@@ -88,6 +88,7 @@
   /* 跟随正文色的令牌：智谱用 var(--fg)，明暗两套自动生效，不需要再单独覆盖 */
   --brand-zhipu: var(--fg);
   --brand-doubao: #a569ff;
+  --brand-hunyuan: #0055e9;
   /* 计算引擎标识（引擎徽章里的两枚标）——同一个纪律：色值在 CSS，组件不写 hex。
      形制是**品牌淡底芯片**（V3）：品牌色以低不透明度铺一层底，同色相深墨画标与文字，
      徽章整体就是这枚淡底。所以每枚引擎要一组「底 + 墨」，而不是像上面五家那样只有
@@ -249,6 +250,7 @@ html.dark {
   --brand-qwen: #9b96ff;
   --brand-kimi: #79b6fc;
   --brand-doubao: #c29cfc;
+  --brand-hunyuan: #7aa2ff;
   /* 引擎淡底芯片：亮暗各一组。暗底上品牌色必须提亮一档才认得出（C++ 墨升到
      官方 logo 的浅蓝 #659ad2），黄底在暗处转橄榄（#484215）——这是淡底路线在
      暗色里的代价，换来的是四格对比度都不掉（4.94 / 7.52，仍过 AA 正文）。 */
@@ -307,6 +309,7 @@ html.dark {
     --brand-qwen: #9b96ff;
     --brand-kimi: #79b6fc;
     --brand-doubao: #c29cfc;
+  --brand-hunyuan: #7aa2ff;
     /* 引擎淡底芯片：与 html.dark 逐值相同（同一套暗色令牌，两处必须同步改） */
     --brand-cpp-chip: #0f2b3f;
     --brand-cpp-ink: #659ad2;
@@ -1221,6 +1224,7 @@ input[type="range"]::-moz-range-thumb:active {
 .ai-provider-chip[data-brand='moonshot']:hover svg { color: var(--brand-kimi); }
 .ai-provider-chip[data-brand='zhipu']:hover svg { color: var(--brand-zhipu); }
 .ai-provider-chip[data-brand='volcengine']:hover svg { color: var(--brand-doubao); }
+.ai-provider-chip[data-brand='hunyuan']:hover svg { color: var(--brand-hunyuan); }
 
 /* 页脚「其他作品」：科技蓝角标 + 悬停微动效 + 轻量浮层提示。
    ——为什么写在 CSS 而不是 Tailwind 变体：`group-hover/x:` 这类变体在本项目里实测

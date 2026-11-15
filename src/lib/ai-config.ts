@@ -64,6 +64,15 @@ export const AI_PROVIDERS: AiProvider[] = [
     note: '浏览器直连可能受限；如无法连接，请改用自定义端点（自建代理）',
     docUrl: 'https://console.volcengine.com/ark/',
   },
+  {
+    id: 'hunyuan',
+    name: '腾讯混元',
+    nameEn: 'Tencent Hunyuan',
+    baseUrl: 'https://api.hunyuan.cloud.tencent.com/v1',
+    models: ['hunyuan-turbos-latest', 'hunyuan-t1-latest', 'hunyuan-standard'],
+    note: '腾讯混元官方 OpenAI 兼容接口；T1 为深度推理模型',
+    docUrl: 'https://cloud.tencent.com/document/product/1729/97731',
+  },
   { id: 'custom', name: '自定义', nameEn: 'Custom', baseUrl: '', models: [], note: '任意 OpenAI 兼容地址，一切权责由您自行承担' },
 ];
 
@@ -602,7 +611,7 @@ export function buildSystemPrompt(
       '   ④ 不是确认类反问（不写「要继续吗」「想再听一个吗」）。',
       '   ⑤ 预测阶段的追问必须全部是画布观察/变量控制类问题，严禁在追问句中剧透待探结论。',
       '6. 针对确定性较强或定义明确的直接提问，思考需直奔推导关键，避免发散无关背景，以最快速度进入正文输出。',
-      '7. 思考过程仅允许列出核心判据、公式符号核对与易错点大纲（控制在 80 字以内），严禁在思考过程中预先起草或默写完整正文段落。',
+      '7. 思考过程仅允许列出核心判据、公式符号核对与易错点大纲；鼓励进行严密的多步推导，但内部优先使用紧凑的数学/物理/化学符号化表达式（如 Fe2(SO4)3: 2x + 3*(-2) = 0 => x = +3）压缩口语过渡，不要为缩短而删除必要推导。',
       '',
       '【五、科学符号规范（GB 3102 / ISO 80000）】',
       '1. 修饰性下标一律正体：相对原子质量 A_{\\text{r}}、相对分子质量 M_{\\text{r}}；状态与说明角标同样用 \\text{}，如 F_{\\text{浮}}、U_{\\text{额}}、W_{\\text{有}}。',
@@ -654,7 +663,7 @@ export function buildSystemPrompt(
     '4. After the body, start a new line with exactly "You can also explore:", then 3 follow-up questions (one per line, numbered 1. 2. 3.). Never omit this section.',
     '5. The 3 follow-ups must all hold: (i) a student\'s own question; (ii) self-contained — name the quantity, formula or substance, no pronouns like "it" or "that formula"; (iii) never repeat the exact example or substance already answered in the body — produce one per gradient: (a) special case/counterexample, (b) reverse derivation, (c) contrast of easily confused concepts; (iv) never a confirmation question ("shall we continue?"); (v) in the Predict stage all follow-ups must be canvas-observation or variable-control questions, never spoiling the conclusion to be explored.',
     '6. For direct questions that are well-defined or have a determinate answer, go straight to the key derivation — avoid irrelevant background and reach the body as fast as possible.',
-    '7. Thinking must contain only a short outline of core criteria, symbol checks and pitfalls (under 80 characters); never draft or recite the complete answer in thinking.',
+    '7. Thinking must focus on core criteria, symbol checks and pitfalls; perform rigorous multi-step derivation when needed, but prefer compact symbolic math/physics/chemistry expressions (e.g. Fe2(SO4)3: 2x + 3*(-2) = 0 => x = +3) over spoken filler; never delete necessary reasoning just to shorten it.',
     '',
       '[5. Scientific notation — GB 3102 / ISO 80000; violations count as a failed answer]',
     '1. Descriptive subscripts are upright: relative atomic mass A_{\\text{r}}, relative molecular mass M_{\\text{r}}; state labels likewise, e.g. F_{\\text{b}}, U_{\\text{rated}}, W_{\\text{useful}}.',
@@ -1108,7 +1117,7 @@ export interface ThinkingPlan {
   note?: ThinkingNote;
 }
 
-export type ModelFamily = 'deepseek' | 'qwen' | 'kimi' | 'glm' | 'doubao' | 'reasoning' | 'unknown';
+export type ModelFamily = 'deepseek' | 'qwen' | 'kimi' | 'glm' | 'doubao' | 'hunyuan' | 'reasoning' | 'unknown';
 
 /** 聚合网关常见外层前缀/后缀；只做 fingerprint 归一，不改变实际请求的 model 字段。 */
 const MODEL_PREFIXES = ['auto/', 'pro/', 'free/', 'tencent/', 'deepseek-ai/', 'qwen/', 'moonshotai/', 'zhipuai/'];
@@ -1150,8 +1159,10 @@ export function inferModelFamily(providerId: string, model: string): ModelFamily
   if (/^kimi|^moonshot/i.test(m)) return 'kimi';
   if (/^glm/i.test(m)) return 'glm';
   if (/^(doubao|seed)(?:[-_]|$)/i.test(m)) return 'doubao';
-  // 混元 / 通用推理模型：hy4free、hunyuan-turbos、o1/o3/o4-mini、裸 r1 等。
-  if (/^(hy4|hunyuan|o[1-4](?:[-_]|$)|r1(?:[-_]|$))/i.test(m)) return 'reasoning';
+  // 腾讯混元：turbos 为快慢思考融合，t1 / hy4 为深度推理。
+  if (/^hunyuan|^hy4/i.test(m)) return 'hunyuan';
+  // 通用推理模型：o1/o3/o4-mini、裸 r1 等。
+  if (/^(o[1-4](?:[-_]|$)|r1(?:[-_]|$))/i.test(m)) return 'reasoning';
   // 只有模型名本身命中家族才推断；未知模型不得靠 provider 兜底放大能力。
   return 'unknown';
 }
@@ -1253,6 +1264,20 @@ export function thinkingPlanFor(providerId: string, model: string): ThinkingPlan
   if (family === 'kimi') return PLANS.effortOnly('low', 'max');
   if (family === 'glm') return PLANS.toggleOnly;
   if (family === 'doubao') return PLANS.toggleOnly;
+  if (family === 'hunyuan') {
+    // turbos / standard：混合快慢思考，可关闭；t1 / hy4：深度推理，只能调力度。
+    if (/turbos|standard/i.test(m)) {
+      return {
+        available: ['off', 'standard', 'deep'],
+        params: {
+          off: { enable_thinking: false },
+          standard: { enable_thinking: true },
+          deep: { enable_thinking: true },
+        },
+      };
+    }
+    return PLANS.effortOnly('low', 'high');
+  }
   if (family === 'reasoning') return PLANS.effortOnly('low', 'high');
   // 非 custom 未识别按旧行为给出未验证；custom 无法识别才 passthroughOnly。
   return providerId === 'custom'
@@ -1361,7 +1386,11 @@ export function resolveThinkingDispatch(
   task: ThinkingTask = 'chat',
 ): ThinkingDispatch {
   const desired = taskThinkingEffort(cfg.thinkingEffort, task);
-  const effort = effectiveThinkingEffort(cfg.providerId, cfg.model, desired);
+  let effort = effectiveThinkingEffort(cfg.providerId, cfg.model, desired);
+  // 混元深度推理在出题/判分等结构化任务中优先轻思考；judge 已由 taskThinkingEffort 回落到最低档。
+  if (effort === 'deep' && inferModelFamily(cfg.providerId, cfg.model) === 'hunyuan' && (task === 'quiz' || task === 'judge')) {
+    effort = 'standard';
+  }
   const preset = effort ? buildThinkingParams(cfg.providerId, cfg.model, effort) : {};
   const extra = cfg.providerId === 'custom' ? parseExtraParams(cfg.extraParamsText) : {};
   const params = { ...preset, ...extra };
@@ -1477,6 +1506,25 @@ function thinkingModelKey(cfg: AiConfig): string {
  * `maxTokens` 是该链路的默认输出上限；用户在设置里显式填了上限时以用户值为准
  * （见 resolveMaxTokens）。两者都没有就不下发 max_tokens。
  */
+type AiTelemetryStatus = 'streaming' | 'done' | 'error' | '400-fallback';
+
+function emitAiTelemetry(detail: {
+  model: string;
+  status: AiTelemetryStatus;
+  ttftMs?: number | null;
+  ttfaMs?: number | null;
+  tokPerSec?: number | null;
+  totalSec?: number | null;
+  error?: string;
+}): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent('stem:ai-telemetry', { detail: { ...detail, timestamp: Date.now() } }));
+  } catch {
+    /* 无监听者或受限环境：零开销降级 */
+  }
+}
+
 export async function streamChat(
   cfg: AiConfig,
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[],
@@ -1489,6 +1537,25 @@ export async function streamChat(
   /** internal：custom 端点 400 后的一次无自动思考参数重试标记 */
   retryOn400 = false,
 ): Promise<StreamResult> {
+  const streamStartedAt = Date.now();
+  let firstTokenAt: number | null = null;
+  let firstContentAt: number | null = null;
+  let streamedChars = 0;
+  let lastTelemetryAt = 0;
+  const emitStream = (status: AiTelemetryStatus, extra: { error?: string } = {}) => {
+    const elapsedSec = (Date.now() - streamStartedAt) / 1000;
+    const tokens = Math.max(0, Math.round(streamedChars / 2));
+    emitAiTelemetry({
+      model: cfg.model,
+      status,
+      ttftMs: firstTokenAt == null ? null : firstTokenAt - streamStartedAt,
+      ttfaMs: firstContentAt == null ? null : firstContentAt - streamStartedAt,
+      tokPerSec: elapsedSec > 0 ? tokens / elapsedSec : null,
+      totalSec: status === 'streaming' || status === '400-fallback' ? null : elapsedSec,
+      ...extra,
+    });
+  };
+  emitStream('streaming');
   const url = `${normalizeBaseUrl(cfg.baseUrl)}/chat/completions`;
   const maxOut = resolveMaxTokens(cfg, maxTokens);
   const dispatch = resolveThinkingDispatch(cfg, task);
@@ -1557,6 +1624,7 @@ export async function streamChat(
     // 被动实战联动：网络无法到达 / 首包超时 → 顶栏图标转「连接异常」。
     // 学生主动点停止的 AbortError 由 reportAiFailure 内部识别并跳过，不误判为故障。
     reportAiFailure(cfg, e);
+    emitStream('error', { error: e instanceof Error ? e.message : String(e) });
     throw firstPacketTimedOut ? new Error(`no response in ${Math.round(FIRST_PACKET_TIMEOUT_MS / 1000)}s`) : e;
   });
   if (!res.ok) {
@@ -1576,6 +1644,7 @@ export async function streamChat(
         /* 响应体已关闭/不可取消：忽略 */
       }
       detach();
+      emitStream('400-fallback', { error: 'HTTP 400 · retrying without auto thinking params' });
       return streamChat(cfg, messages, onDelta, signal, maxTokens, onReasoning, task, true);
     }
     let detail = '';
@@ -1593,6 +1662,7 @@ export async function streamChat(
     const retryAfter = Number(res.headers.get('retry-after'));
     if (Number.isFinite(retryAfter) && retryAfter > 0) httpErr.retryAfterSec = Math.min(300, Math.round(retryAfter));
     reportAiFailure(cfg, httpErr);
+    emitStream('error', { error: detail || `HTTP ${res.status}` });
     throw httpErr;
   }
   // HTTP 200：鉴权、端点、模型三者已被服务商确认可用，这是最强的「配置有效」证据
@@ -1600,6 +1670,7 @@ export async function streamChat(
   const reader = res.body?.getReader();
   if (!reader) {
     detach();
+    emitStream('error', { error: 'no stream' });
     throw new Error('no stream');
   }
   const decoder = new TextDecoder();
@@ -1643,6 +1714,16 @@ export async function streamChat(
             usage?: Record<string, unknown>;
           };
           const { content, reasoning } = extractStreamDelta(json);
+          if (reasoning || content) {
+            const now = Date.now();
+            if (firstTokenAt == null) firstTokenAt = now;
+            if (content && firstContentAt == null) firstContentAt = now;
+            if (content) streamedChars += content.length;
+            if (now - lastTelemetryAt >= 350) {
+              lastTelemetryAt = now;
+              emitStream('streaming');
+            }
+          }
           const fr = json?.choices?.[0]?.finish_reason;
           if (typeof fr === 'string' && fr) {
             finishReason = fr;
@@ -1657,9 +1738,11 @@ export async function streamChat(
       }
     }
     splitter.flush();
+    emitStream('done');
     return { text: full, finishReason, usage, complete };
   } catch (e) {
     // 停滞是「我们自己掐的」，要换成人能看懂的说明；其余原样上抛给调用方分类
+    if (stalled) emitStream('error', { error: `stalled for ${Math.round(STALL_TIMEOUT_MS / 1000)}s` });
     if (stalled) throw new Error(`stalled for ${Math.round(STALL_TIMEOUT_MS / 1000)}s`);
     // 中途被切断（网关超时/代理挂断）但已经收到正文：这不是「这次没结果」，而是「没写完」——
     // 返回已收到的部分并标 complete=false，让学生看到内容 + 「继续生成」，而不是整段消失。
@@ -1669,7 +1752,11 @@ export async function streamChat(
     // 流已经开始了却一个正文都没收到（网关 60s 切断时最常见：模型还在思考就被掐了）：
     // 对学生的表现就是「提问后一直没有回答」。按空正文处理，给可重试的明确提示，
     // 而不是含糊的「网络请求没有成功」——重发一次通常就有正文。
-    if (!userAborted && firstPacket) throw new EmptyAnswerError(finishReason);
+    if (!userAborted && firstPacket) {
+      emitStream('error', { error: 'empty answer' });
+      throw new EmptyAnswerError(finishReason);
+    }
+    emitStream('error', { error: e instanceof Error ? e.message : String(e) });
     throw e;
   } finally {
     detach();

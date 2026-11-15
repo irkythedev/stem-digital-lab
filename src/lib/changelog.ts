@@ -18,6 +18,20 @@ export interface ChangelogEntry {
 /** 新版本记录在前。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.53.0',
+    date: '2026-11',
+    zh: [
+      '[新增] 新增腾讯混元模型支持，长思考过程展示更完整',
+      '[优化] AI 回答完整保留思考过程，并优化用量明细与自动滚动体验',
+      '[优化] 调整 AI 助手品牌标识与操作入口，改善长对话阅读体验',
+    ],
+    en: [
+      '[Added] Added Tencent Hunyuan model support with a more complete long-thinking experience',
+      '[Improved] AI answers now preserve the full reasoning process, with clearer usage details and smoother auto-scroll behavior',
+      '[Improved] Refined AI assistant branding and controls for a better long-conversation reading experience',
+    ],
+  },
+  {
     version: '0.52.0',
     date: '2026-11',
     zh: [

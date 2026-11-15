@@ -55,7 +55,7 @@ export function registerAiThinkingGovernanceTests(test: TestFn, testAsync: TestF
     assert.equal(normalizeModelId('auto/hy4free'), 'hy4free');
     assert.equal(normalizeModelId('Pro/deepseek-ai/DeepSeek-R1'), 'deepseek-r1');
     assert.equal(normalizeModelId('Qwen/Qwen3-32B'), 'qwen3-32b');
-    assert.equal(inferModelFamily('custom', 'auto/hy4free'), 'reasoning');
+    assert.equal(inferModelFamily('custom', 'auto/hy4free'), 'hunyuan');
     assert.equal(inferModelFamily('custom', 'Pro/deepseek-ai/DeepSeek-R1'), 'deepseek');
     assert.equal(inferModelFamily('custom', 'Qwen/Qwen3-32B'), 'qwen');
     assert.equal(inferModelFamily('custom', 'glm-5-plus'), 'glm');

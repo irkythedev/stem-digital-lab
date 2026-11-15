@@ -30,6 +30,7 @@ import { formatAiAnswerForClipboard } from '../../lib/ai-clipboard';
 import { formatLabState, getLabState, labIdFromPath, labSubmodeOf, stageLabel } from '../../lib/ai-dynamic-questions';
 import { clearHistory, isStoppedAnswer, listHistory, markStopped, markTruncated, saveHistory, stripStoppedMark, trimHistoryToLimit, type AiHistoryEntry } from '../../lib/ai-history';
 import { STICK_THRESHOLD, isNearBottom } from '../../lib/ai-scroll';
+import { extractReasoningDigest } from '../../lib/ai-reasoning';
 import { clearQuizHistory, groupQuizByQuestion, listQuizHistory, trimQuizHistoryToLimit, wrongQuizHistory, type QuizHistoryEntry } from '../../lib/quiz-history';
 import { STORAGE_LIMIT_OPTIONS, loadStorageLimit, saveStorageLimit } from '../../lib/ai-storage-limit';
 import { getStorageUsageStats } from '../../lib/storage-usage';
@@ -789,6 +790,7 @@ export default function AiAssistant() {
   const [reasoningStreaming, setReasoningStreaming] = useState(false);
   const [reasoningElapsed, setReasoningElapsed] = useState(0);
   const reasoningStartedAtRef = useRef(0);
+  const reasoningLockedRef = useRef(false);
   // 慢思考计时：仅用于显示温和提示，不截断请求。
   useEffect(() => {
     if (!reasoningStreaming) {
@@ -806,55 +808,33 @@ export default function AiAssistant() {
   const renderReasoning = (text: string, sec: number, id: string) => {
     const chars = text.length;
     const open = openReasoningId === id;
-    // 只有「当前轮 + 思考仍在推进」才呼吸；历史轮次永远是已完成的静态灯泡
     const thinking = id === 'live' && reasoningStreaming;
-    /**
-     * 秒数是否已定稿。sec 只在「首个正文 token 到达」时写入（且 ≥1），
-     * 故 sec === 0 就代表「还在想 / 被中止在思考阶段」——此时任何秒数都是编的。
-     */
     const settled = sec > 0;
+    const digest = thinking ? extractReasoningDigest(text) : '';
+    const label = lang === 'zh'
+      ? (thinking ? `深度推演中 · ${reasoningElapsed}s · ${chars.toLocaleString()} 字` : (settled ? `▸ 已深度思考 ${sec}s（共 ${chars.toLocaleString()} 字，点击展开完整推演）` : `思考过程（正在思考 · ${chars.toLocaleString()} 字）`))
+      : (thinking ? `Reasoning · ${reasoningElapsed}s · ${chars.toLocaleString()} chars` : (settled ? `▸ Thought for ${sec}s (${chars.toLocaleString()} chars, click to expand)` : `Thinking (in progress · ${chars.toLocaleString()} chars)`));
     return (
       <div className="inline-block max-w-[95%] mb-1 rounded-md border border-[var(--border)]/60 bg-[var(--accent-light)]/40">
-        <button
-          type="button"
-          onClick={() => setOpenReasoningId(open ? null : id)}
-          className="tap-area w-full text-left inline-flex items-center gap-1 px-2.5 py-1.5 text-[0.625rem] mono-font text-[var(--muted)] hover:text-[var(--fg)] transition-colors"
-        >
-          {/* 呼吸灯：正在想＝琥珀黄 + 1.8s 呼吸；想完＝中性灰常亮静置。
-              黄色走 --warn 令牌（浅色 #b45309 / 深色 #fbbf24），两套主题各自一档、不写死色值；
-              呼吸用 index.css 的 .bulb-breathe（1→0.72，reduced-motion 下自动停），
-              比 animate-pulse 的 1→0.5 更保色——后者在浅色主题下会把琥珀洗成浅金。
-              两个分支写成互斥整串（而非叠加两个 text-* 类）：同权重任意值类谁生效取决于 CSS 顺序，
-              不是 class 书写顺序。 */}
-          <Lightbulb
-            className={
-              thinking
-                ? 'h-3.5 w-3.5 shrink-0 text-[var(--warn)] bulb-breathe'
-                : 'h-3.5 w-3.5 shrink-0 text-[var(--muted)]'
-            }
-            aria-hidden="true"
-          />
-          <ChevronDown className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
-          {lang === 'zh'
-            ? (settled
-              /* 首包已到：秒数定稿，口径写「首字约」——它测的是「请求发出→首个正文字符」，
-                 含网络与排队，不是纯思考时长，写「思考用时」属于夸大口径。 */
-              ? `思考过程（首字约 ${sec}s · ${chars} 字）：AI 的草稿，可能直接写出结论，也可能想错`
-              /* 还在想：**绝不显示 0s**。此阶段秒数尚未定稿，写「约 0s」是在说谎，
-                 而且与同一行正在增长的字数自相矛盾。改为语义化提示，进展感交给文字本身。 */
-              : `思考过程（正在思考 · ${chars} 字）：AI 的草稿，可能直接写出结论，也可能想错`)
-            : (settled
-              ? `Thinking (first token in ≈${sec}s · ${chars} chars): AI draft — it may state the answer outright, or be wrong`
-              : `Thinking (in progress · ${chars} chars): AI draft — it may state the answer outright, or be wrong`)}
-        </button>
-        {id === 'live' && thinking && (chars > 2500 || reasoningElapsed >= 20) && (
-          <p className="px-2.5 pb-1 text-[0.625rem] mono-font text-[var(--muted)]">
-            {lang === 'zh' ? '思考较深入，可随时点击停止' : 'Thinking deeply — you can stop anytime'}
-          </p>
-        )}
+        <div className="flex items-start gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              const nextOpen = !open;
+              setOpenReasoningId(nextOpen ? id : null);
+              if (id === 'live') reasoningLockedRef.current = nextOpen;
+            }}
+            className="tap-area min-w-0 flex-1 text-left inline-flex items-center gap-1 px-2.5 py-1.5 text-[0.625rem] mono-font text-[var(--muted)] hover:text-[var(--fg)] transition-colors"
+          >
+            <Lightbulb className={thinking ? 'h-3.5 w-3.5 shrink-0 text-[var(--warn)] bulb-breathe' : 'h-3.5 w-3.5 shrink-0 text-[var(--muted)]'} aria-hidden="true" />
+            <ChevronDown className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+            <span className="truncate">{label}</span>
+            {digest && <span className="ml-auto max-w-[42%] shrink-0 truncate text-[0.625rem] text-[var(--muted)]">— {digest}</span>}
+          </button>
+        </div>
         {open && (
           showReasoning ? (
-            <div className="whitespace-pre-wrap px-2.5 pb-2 pt-1 text-xs leading-relaxed text-[var(--muted)] font-mono border-t border-[var(--border)]">
+            <div className="max-h-44 overflow-y-auto overscroll-contain whitespace-pre-wrap px-2.5 pb-2 pt-1 text-xs leading-relaxed text-[var(--muted)] font-mono border-t border-[var(--border)]">
               {text}
             </div>
           ) : (
@@ -862,11 +842,7 @@ export default function AiAssistant() {
               {lang === 'zh' ? (
                 <>
                   内部推理仅用于生成最终答案，不展示推理明细。如需查看，可在
-                  <button
-                    type="button"
-                    onClick={() => setView('settings')}
-                    className="mx-0.5 text-[var(--fg)] underline decoration-dotted underline-offset-2 hover:text-[var(--accent)]"
-                  >「AI 设置」</button>
+                  <button type="button" onClick={() => setView('settings')} className="mx-0.5 text-[var(--fg)] underline decoration-dotted underline-offset-2 hover:text-[var(--accent)]">「AI 设置」</button>
                   中开启。
                 </>
               ) : (
@@ -1609,6 +1585,7 @@ export default function AiAssistant() {
     setReasoningStreaming(false);
     setOpenReasoningId('live');
     setReasoningSec(0);
+    reasoningLockedRef.current = false;
     setRecs([]);
     setFailure(null);
     setRetryCountdown(0);
@@ -1657,7 +1634,7 @@ export default function AiAssistant() {
             firstContentAt = performance.now();
             reasoningSecLocal = Math.max(1, Math.round((firstContentAt - t0) / 1000));
             setReasoningSec(reasoningSecLocal);
-            setOpenReasoningId(null); // 正文开始 → 思考区自动折叠（默认不看）
+            if (!reasoningLockedRef.current) setOpenReasoningId(null); // 用户未锁定时，首个正文 token 自动收拢
             setReasoningStreaming(false); // 思考到此结束：灯泡停止呼吸（此后是正文在流）
           }
           setAnswer((a) => a + delta);
@@ -1718,6 +1695,7 @@ export default function AiAssistant() {
       const estimatedCurrent = promptTokens * attempts + contentTokens + reasoningTokens;
       const serverTotal = res.usage?.totalTokens;
       const currentTokens = typeof serverTotal === 'number' && serverTotal > 0 ? serverTotal : estimatedCurrent;
+      const elapsedSec = Math.max(0.1, (performance.now() - t0) / 1000);
       setUsage({
         tokens: baseTokens + currentTokens,
         current: currentTokens,
@@ -1725,9 +1703,10 @@ export default function AiAssistant() {
         reasoning: reasoningTokens,
         content: contentTokens,
         source: typeof serverTotal === 'number' && serverTotal > 0 ? 'server' : 'estimate',
-        speed: usage?.speed ?? 0,
+        speed: Math.round((contentTokens + reasoningTokens) / elapsedSec),
       });
-      addTokenUsage(config?.model, promptTokens * attempts + Math.round(accCjk + (accLen - accCjk) / 4));
+      // 跨会话统计与本轮展示同口径：服务端有真实 usage 时优先用它，否则才用前端估算。
+      addTokenUsage(config?.model, currentTokens);
       refreshTokenUsage();
       const { body: rawBody, recs: parsedRecs } = parseRecQuestions(full);
       setRecsExpanded(false);
@@ -1756,13 +1735,13 @@ export default function AiAssistant() {
         model: config.model ?? '',
       });
       setPersistHistory(listHistory());
-      // 思考原文只存会话内存（最多 20 轮、每轮 4000 字），不落盘；localStorage 由 ai-history 清洗
+      // 思考原文只存会话内存（最多 20 轮），保留完整文本用于真实字数展示；不落盘，localStorage 由 ai-history 清洗
       if (reasoningText) {
         const key = turnKey(q, body);
         setReasoningByTurn((m) => {
           const next: Record<string, { text: string; sec: number }> = {
             ...m,
-            [key]: { text: reasoningText.slice(0, 4000), sec: reasoningSecLocal },
+            [key]: { text: reasoningText, sec: reasoningSecLocal },
           };
           const keys = Object.keys(next);
           for (const k of keys.slice(0, Math.max(0, keys.length - 20))) delete next[k];
@@ -1771,13 +1750,6 @@ export default function AiAssistant() {
       }
       // 回答已入历史，清空当前轮（避免同一内容在历史区和当前轮重复显示）
       setAnswer('');
-      // 最终定格（与实时滚动值对齐，避免浮点误差；含思考增量，避免完成瞬间数字回落）
-      const elapsedSec = Math.max(0.1, (performance.now() - t0) / 1000);
-      const outTokens = Math.round(accCjk + (accLen - accCjk) / 4);
-      setUsage({
-        tokens: baseTokens + promptTokens * attempts + outTokens,
-        speed: Math.round(outTokens / elapsedSec),
-      });
     } catch (e) {
       // 中断也要保住成果：无论是点了「停止」还是网络断掉，只要已经收到正文，就把它
       // 当作一次「未完成」的问答留下来（标 [已停止]）——否则学生刚看到一半的内容
