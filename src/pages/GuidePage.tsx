@@ -203,7 +203,7 @@ export default function GuidePage() {
       {/* 视频下方三层结构：双栏等高 → 全宽操作分组 → AI 与错题闭环（含紧凑免责）→ 单行页脚。
           外层栅格默认拉伸，左右两卡同高；矮卡内部用 mt-auto 把补充说明推到底部，避免空白塌陷。 */}
       <div className="grid gap-4 md:grid-cols-2">
-        <section className="flex flex-col rounded-lg border border-[var(--border)] bg-[var(--card-bg)] p-4 md:p-5">
+        <section className="flex flex-col rounded-lg border border-[var(--border)] bg-[var(--card-bg)] p-4 md:p-5" data-ai-selectable="">
           <h2 className="text-xs font-bold tracking-widest uppercase mono-font mb-4">// {c.flow}</h2>
           <ol className="space-y-2">{c.steps.map((step, i) => <li key={step} className="flex gap-3 text-sm serif-font"><span className="mono-font text-[var(--muted)]">0{i + 1}</span><span>{step}</span></li>)}</ol>
           {/* 教师建议并入左卡下半部：浅底内嵌框，mt-auto 让它在等高栅格里贴底，左卡不再空半屏。 */}
@@ -212,7 +212,7 @@ export default function GuidePage() {
             <p className="text-xs serif-font leading-relaxed text-[var(--muted)]">{c.teachingText}</p>
           </div>
         </section>
-        <section className="flex flex-col rounded-lg border border-[var(--border)] bg-[var(--card-bg)] p-4 md:p-5">
+        <section className="flex flex-col rounded-lg border border-[var(--border)] bg-[var(--card-bg)] p-4 md:p-5" data-ai-selectable="">
           <h2 className="text-xs font-bold tracking-widest uppercase mono-font mb-4">// {c.inquiry}</h2>
           <div className="space-y-3">{c.acts.map(([title, text]) => <div key={title}><h3 className="text-sm font-semibold serif-font">{title}</h3><p className="text-xs leading-relaxed text-[var(--muted)]">{text}</p></div>)}</div>
           {/* 工具页例外：左侧细竖线提示框，mt-auto 与左卡的教师建议底边对齐。 */}
@@ -222,7 +222,7 @@ export default function GuidePage() {
           </div>
         </section>
 
-        <section className="rounded-lg border border-[var(--border)] bg-[var(--card-bg)] p-4 md:col-span-2 md:p-5">
+        <section className="rounded-lg border border-[var(--border)] bg-[var(--card-bg)] p-4 md:col-span-2 md:p-5" data-ai-selectable="">
           <h2 className="text-xs font-bold tracking-widest uppercase mono-font mb-4">// {c.operations}</h2>
           {/* 三列按场景分组：控件 / 电学 / 化学与三维；条目统一「加粗词条在上、说明在下」，降低视觉噪点。 */}
           <div className="grid gap-6 md:grid-cols-3">

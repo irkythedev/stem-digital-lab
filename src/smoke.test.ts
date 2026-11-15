@@ -1824,7 +1824,8 @@ describe('版本一致性（package.json ↔ APP_VERSION ↔ 变更记录首条�
   test('中断保全与首包超时：停止后成果入历史与上下文，20s 首包闸，reader 收口', () => {
     const ai = readAiPanel();
     assert.match(ai, /const kept = markStopped\(stripThinkingFromHistory\(accText\), lang\)/, '中断时须用已收正文生成可保留内容，并先清洗思考残留');
-    assert.match(ai, /lastExchange\.current = \{ user: q, assistant: kept \}/, '中断的那一轮也要写进追问上下文，否则「继续问」接不上');
+    assert.match(ai, /setHistory\(\(h\) => \[\.\.\.h\.slice\(-\(HISTORY_MAX - 1\)\), \{ user: displayQ, quote: quoteOfTurn, assistant: kept \}\]\)/, '中断的那一轮也要写进 history，否则「继续问」接不上（引用追问只展示学生那句，displayQ 不得带标签骨架）');
+    assert.match(ai, /messages\.push\(\.\.\.historyWindowMessages\(history\)\)/, '追问上下文必须由 history 窗口统一供应（含被中断的那一轮）');
     assert.match(ai, /answer: kept,/, '中断的内容须落盘到本地历史');
     const cfg = readFileSync('src/lib/ai-config.ts', 'utf8');
     assert.match(cfg, /FIRST_PACKET_TIMEOUT_MS = 20000/, '首包超时阈值须显式为 20s');
@@ -1940,7 +1941,7 @@ function webpSize(buf: Buffer): { w: number; h: number } | null {
     assert.match(ai, /const attemptRef = useRef</, '必须保存本轮请求快照，重试才能重放同一份 messages');
     assert.match(ai, /attemptRef\.current = \{ q, followUp, task, messages: messages\.map/, '发送时固化快照（messages 需深拷贝，含任务分级）');
     assert.match(ai, /void sendQuestion\(a\.q, a\.followUp, a\.messages, a\.task, true\)/, '重试必须走快照重放（保留任务分级并绕过冷却），而不是按当前页面重新拼装');
-    assert.match(ai, /stripStoppedMark\(lastExchange\.current\.assistant\)/, '中断内容回灌上下文前必须剥离人造标记');
+    assert.match(ai, /historyWindowMessages\(history\)/, '中断内容回灌上下文前必须剥离人造标记（窗口内统一清洗）');
     assert.match(ai, /addEventListener\('online', onOnline, \{ once: true \}\)/, '离线恢复只允许自动重试一次：严禁无限自动重发烧 token');
     assert.match(ai, /setRetryCountdown\(failure\.retryAfterSec/, '429 必须按 Retry-After 倒计时');
     assert.match(ai, /retryCountdown > 0 \|\| busy/, '倒计时未走完时「重试」须禁用');
@@ -1989,10 +1990,11 @@ function webpSize(buf: Buffer): { w: number; h: number } | null {
     assert.equal(isStoppedAnswer(''), false);
   });
 
-  test('继续生成链路：钉住本轮上下文 + 剥离标记 + 复用 followUp + 40px 触控', () => {
+  test('继续生成链路：复用 history 窗口 + 剥离标记 + 复用 followUp + 40px 触控', () => {
     const ai = readAiPanel();
-    assert.match(ai, /lastExchange\.current = \{ user: h\.user, assistant: stripStoppedMark\(h\.assistant\) \}/,
-      '续写必须把上下文钉在被中断的那一轮，且剥掉人造标记');
+    assert.match(ai, /setHistory\(\(h\) => \[\.\.\.h\.slice\(-\(HISTORY_MAX - 1\)\), \{ user: displayQ, quote: quoteOfTurn, assistant: kept \}\]\)/,
+      '续写必须能从 history 找到被中断的那一轮（标记在窗口回灌时统一剥离）');
+    assert.match(ai, /historyWindowMessages\(history\)/, '续写上下文同样走统一的 history 窗口');
     assert.match(ai, /void sendQuestion\(t\.aiContinue\.ask, true\)/, '续写必须走 followUp 链路（第二个参数 true）');
     assert.match(ai, /isStoppedAnswer\(h\.assistant\)/, '入口只挂在「被中断且仍有残句」的回答上');
     assert.match(ai, /py-1\.5[^"]*tap-area"\s*>\s*<ChevronsDown/, '「继续生成」chip 须紧凑胶囊（py-1.5）+ tap-area 触屏热区 + 内嵌 Lucide 图标');

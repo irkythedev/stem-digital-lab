@@ -42,7 +42,8 @@ export function registerAiHunyuanLongThinkingTests(test: TestFn): void {
 
   test('长思考 UI 契约：定高滚动、自动收拢且无立即出结论入口', () => {
     const ai = readFileSync(repoPath('src/components/ai/AiAssistant.tsx'), 'utf8');
-    assert.ok(ai.includes('extractReasoningDigest'), '标题栏须接入实时摘要');
+    assert.ok(!ai.includes('extractReasoningDigest'), '标题栏不得再显示高频跳动的实时摘要');
+    assert.ok(ai.includes('block w-full max-w-full mb-1 rounded-md'), '思考折叠区须完整适配窗口宽度');
     assert.ok(ai.includes('max-h-44 overflow-y-auto overscroll-contain'), '思考内容须定高可手动滚动');
     assert.ok(!ai.includes('reasoningAutoScrollRef'), '思考推演不得再自动滚底');
     assert.ok(ai.includes('reasoningLockedRef'), '须支持用户锁定展开，不被首字自动收拢');

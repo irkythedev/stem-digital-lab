@@ -61,7 +61,7 @@ export default function ConclusionStage({
       <h3 className="text-xs 2xl:text-sm font-bold tracking-widest text-[var(--muted)] mono-font uppercase">
         // {labels.title}
       </h3>
-      <p className="text-sm 2xl:text-base serif-font leading-relaxed text-[var(--fg)]">{labels.question}</p>
+      <p className="text-sm 2xl:text-base serif-font leading-relaxed text-[var(--fg)]" data-ai-selectable="">{labels.question}</p>
 
       <div className="grid gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label={labels.question}>
         {options.map((opt) => {
@@ -87,7 +87,7 @@ export default function ConclusionStage({
       </div>
 
       {conclusion && (
-        <div className="border-l-2 border-[var(--fg)] pl-3.5 space-y-3 pt-1">
+        <div className="border-l-2 border-[var(--fg)] pl-3.5 space-y-3 pt-1" data-ai-selectable="">
           {/* 对照：学生的猜想 */}
           <div>
             <p className="text-xs 2xl:text-sm font-bold tracking-widest text-[var(--muted)] mono-font uppercase">

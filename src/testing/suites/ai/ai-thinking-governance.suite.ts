@@ -15,6 +15,7 @@ import {
   CHAIN_MAX_TOKENS, MIN_OUTPUT_TOKENS, buildFillJudgePrompt, buildSystemPrompt, clearUnsupportedThinkingModels, inferModelFamily, normalizeModelId, resolveMaxTokens, resolveThinkingDispatch, sanitizeTagPayload, streamChat, streamChatWithRecovery, stripThinkingFromHistory, thinkingPlanFor,
   type AiConfig,
 } from '../../../lib/ai-config';
+import { historyWindowMessages, selectConversationWindow } from '../../../lib/ai-conversation-window';
 
 function cfg(partial: Partial<AiConfig>): AiConfig {
   return { providerId: 'deepseek', apiKey: 'k', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', agreed: true, ...partial };
@@ -130,6 +131,40 @@ export function registerAiThinkingGovernanceTests(test: TestFn, testAsync: TestF
     assert.equal(stripThinkingFromHistory('正常正文</thinking>残留'), '正常正文残留');
     assert.equal(stripThinkingFromHistory('干净的一句话'), '干净的一句话');
     assert.equal(stripThinkingFromHistory(''), '');
+  });
+
+  // ── 多轮窗口（F-02/F-14）──────────────────────────────
+  test('多轮窗口：只取最近 3 轮，并剥掉思考标签与 [已停止] 标记', () => {
+    const history = [1, 2, 3, 4, 5].map((n) => ({ user: `问${n}`, assistant: `答${n}` }));
+    history[4].assistant = '<think>内部草稿</think>答5\n\n[已停止]';
+    const win = selectConversationWindow(history);
+    assert.equal(win.length, 3, '窗口必须固定为最近 3 轮');
+    assert.deepEqual(win.map((t) => t.user), ['问3', '问4', '问5']);
+    assert.equal(win[2].assistant, '答5', '回灌前必须剥掉思考与中断标记');
+  });
+
+  test('多轮窗口：4000 字预算从最新往回装，超预算旧轮整轮舍弃；最新一轮超预算则截断', () => {
+    const old = { user: '旧问', assistant: 'a'.repeat(3900) };
+    const fresh = { user: '新问', assistant: 'b'.repeat(1000) };
+    const win = selectConversationWindow([old, fresh]);
+    assert.equal(win.length, 1, '旧轮装不下时整轮舍弃，不塞半截');
+    assert.equal(win[0].user, '新问');
+
+    const huge = { user: 'u'.repeat(100), assistant: 'a'.repeat(5000) };
+    const clipped = selectConversationWindow([huge]);
+    assert.equal(clipped.length, 1, '最新一轮超预算时不能把上下文清空');
+    assert.equal(clipped[0].user.length, 100, '先保问题');
+    assert.equal(clipped[0].user.length + clipped[0].assistant.length, 4000, '总字符必须压到预算内');
+  });
+
+  test('多轮窗口展开成消息序列：user/assistant 成对且按时间正序', () => {
+    const msgs = historyWindowMessages([
+      { user: 'q1', assistant: 'a1' },
+      { user: 'q2', assistant: 'a2' },
+    ]);
+    assert.deepEqual(msgs.map((m) => m.role), ['user', 'assistant', 'user', 'assistant']);
+    assert.deepEqual(msgs.map((m) => m.content), ['q1', 'a1', 'q2', 'a2']);
+    assert.deepEqual(historyWindowMessages([]), []);
   });
 
   // ── 任务分级思考派发 ───────────────────────────────────

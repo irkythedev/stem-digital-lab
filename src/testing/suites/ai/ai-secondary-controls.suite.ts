@@ -13,10 +13,10 @@
  * 本模块不导入 smoke.test.ts，也不导入 harness 的具体实现，只接收注入的测试注册函数。
  */
 import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import type { TestFn } from '../../harness';
 import { readAiPanel } from '../../ai-panel-source';
-import { repoPath } from '../../repo-paths';
+import { repoPath, repoTarget } from '../../repo-paths';
 import { AI_SHOW_REASONING_KEY, loadAiShowReasoning, saveAiShowReasoning } from '../../../lib/ai-reasoning-preference';
 
 export function registerAiSecondaryControlsTests(test: TestFn): void {
@@ -144,5 +144,58 @@ export function registerAiSecondaryControlsTests(test: TestFn): void {
   test('尺寸规范：主胶囊内边距统一 px-2.5 py-1.5 + leading-none（≈26–28px 视觉）', () => {
     const pills = ai.match(/px-2\.5 py-1\.5 text-\[0\.6875rem\] mono-font leading-none/g) ?? [];
     assert.ok(pills.length >= 3, `三处主胶囊须统一（实测 ${pills.length}）`);
+  });
+
+  test('草稿上提：受控 composerDraft；关闭面板保留，切页/换主题/清空才清（F-01/F-06/F-11）', () => {
+    assert.ok(ai.includes("const [composerDraft, setComposerDraft] = useState('');"), '草稿必须上提到会话层');
+    assert.ok(ai.includes('const [pendingQuote, setPendingQuote] = useState<string | null>(null);'), '需预留二期划词引用位');
+    assert.ok(ai.includes('const resetConversation = (options: { keepDraft?: boolean } = {}) => {'), 'resetConversation 需支持保留草稿');
+    const guard = ai.slice(ai.indexOf('if (!options.keepDraft) {'), ai.indexOf('if (!options.keepDraft) {') + 120);
+    assert.ok(guard.includes("setComposerDraft('')") && guard.includes('setPendingQuote(null)'), '会话重置默认必须清空草稿与待引用');
+    const keepCount = ai.match(/resetConversation\(\{ keepDraft: true \}\)/g)?.length ?? 0;
+    assert.ok(keepCount >= 3, `关闭按钮 / Esc / 移动端遮罩三条关闭路径都要保留草稿（实测 ${keepCount}）`);
+    assert.ok(ai.includes('draft={composerDraft}') && ai.includes('onDraftChange={setComposerDraft}'), '聊天条必须受控');
+  });
+
+  test('防吞字：sendQuestion 返回 boolean，聊天气泡只在 accepted 时清草稿（F-12）', () => {
+    assert.ok(ai.includes('): Promise<boolean> => {'), 'sendQuestion 必须返回发送是否被接受');
+    assert.ok(ai.includes('if (!q || busy) return false;'), '空消息 / busy 必须返回 false');
+    assert.match(ai, /if \(!config\) \{[\s\S]{0,240}?return false;/, '未配置必须返回 false');
+    assert.match(ai, /cooldownNow < cooldownUntilRef\.current\) \{[\s\S]{0,200}?return false;/, '冷却拦截必须返回 false');
+    assert.ok(ai.includes('sendQuestion(text, true, undefined, \'chat\', false, includeContext, precomposed)'), '内网发送需携带多轮窗口与 precomposed 标记');
+
+    // src/internal 是 NEVER_PUBLIC：公网镜像无该文件，条件跳过，避免剥离后测试失败
+    const composerPath = repoTarget('src/internal/ai/InternalChatComposer.tsx');
+    if (existsSync(composerPath)) {
+      const composer = readFileSync(composerPath, 'utf8');
+      assert.ok(composer.includes('const DRAFT_MAX = 2000;') && composer.includes('maxLength={DRAFT_MAX}'), '输入上限须为 2000');
+      assert.ok(composer.includes('if (!accepted) return;') && composer.includes("onDraftChange('')"), '只有发送成功才允许清空草稿');
+      assert.ok(composer.includes('buildQuotePrompt(quote, value)'), '引用追问须在发送时组合 <引用> 骨架');
+      assert.ok(!composer.includes('void onSend(value, includeContext);'), '旧写法（先清后发）会吞字，必须删除');
+      assert.ok(composer.includes('quizSlot'), '考考你入口须并入聊天条头部');
+    }
+  });
+
+  test('includeContext=false 只关资料/读数，阶段、labId、人设、思考档位必须保留（F-03/F-07）', () => {
+    const start = ai.indexOf('const systemPromptForPage = (includeContext = true) => {');
+    const end = ai.indexOf('const sendQuestion', start);
+    assert.ok(start > 0 && end > start, 'systemPromptForPage 签名须支持 includeContext');
+    const fn = ai.slice(start, end);
+    assert.ok(fn.includes('includeContext ? aiCtx.knowledge : undefined'), '关闭上下文只关页面资料');
+    assert.ok(fn.includes('includeContext ? liveState : undefined'), '关闭上下文只关实时读数');
+    assert.ok(!fn.includes('buildSystemPrompt(lang, undefined, undefined)'), '不得退回裸提示词');
+    for (const keep of ['stageLabel(state?.stage, lang)', 'labId', 'aiCtx.persona', 'labSubmodeOf(labId, state)', 'config?.thinkingEffort']) {
+      assert.ok(fn.includes(keep), `includeContext=false 仍须保留 ${keep}`);
+    }
+    assert.ok(ai.includes('systemPromptForPage(includeContext)'), '发送时必须把开关传给同一套提示词构建');
+    assert.ok(!ai.includes('buildSystemPrompt(lang, undefined, undefined)'), '全文件不得再有绕过页面锚定的裸提示词');
+  });
+
+  test('停止即解除冷却；旧请求的 catch 不得污染新请求（F-08/F-09）', () => {
+    assert.ok(ai.includes('const stopGeneration = () => {') && ai.includes('cooldownUntilRef.current = 0;'), '停止必须同步清零冷却');
+    assert.ok(ai.includes('const controller = new AbortController();'), '每轮须持有自己的 controller');
+    assert.ok(ai.includes('controller.signal,'), '必须把本轮 signal 传入流式请求');
+    assert.ok(ai.includes('abortRef.current === controller && !controller.signal.aborted'), 'catch 必须按本轮 controller 判定');
+    assert.ok(!ai.includes('abortRef.current.signal'), '不得再读全局 abortRef 的 signal（停止后重发会误判）');
   });
 }

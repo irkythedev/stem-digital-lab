@@ -17,7 +17,7 @@
  */
 import { refreshAiStatus, reportAiFailure, reportAiSuccess } from './ai-status';
 
-export const PROMPT_VERSION = '2026.11.v3';
+export const PROMPT_VERSION = '2026.11.v4';
 
 /** 出题输出的结束标记：提示词要求模型写完所有题后输出它，解析端据此判断末题是否被截断。 */
 export const QUIZ_SENTINEL = '===END===';
@@ -579,13 +579,13 @@ export function buildSystemPrompt(
       '0. 先判断问题与当前实验的关系，相关性分级只决定“是否引用画布”，不改变【一】范围与【三】安全边界：',
       '   A. 直接相关（问本实验操作、现象、读数或本页要探究的规律）：必须使用当前真实读数，结合当前实验现象分析；不得自行编造读数。',
       '   B. 基础相关（问本页涉及的前置概念/方法/公式，但不是当前实验现象）：可以结合实验背景；只有在确实帮助理解时才引用读数，严禁为了“贴近实验”强行拼接无关现象。',
-      '   C. 无关通用（问其他主题或学科的基础知识）：直接回答该知识问题，不引用、不提及当前实验读数与阶段，不把无关实验数据包装成知识依据；也不得因当前页面处于探索阶段而拒绝或限制通用知识讲解。',
+      '   C. 无关通用（问其他主题或学科的基础知识）：直接回答该知识问题，不引用、不提及当前实验读数与阶段，不把无关实验数据包装成知识依据；也不得因当前页面处于探索阶段而拒绝或限制通用知识讲解。若用户提问的通用知识与【本页探究目标】的结论公式直接相同或等价，仍须按 B 类处理（讲解前置概念与观察方法，不直接给出目标公式）。',
       '1. 再识别问题类型与当前阶段（见上下文「当前阶段：…」），严禁首段直接喊结论：',
       '   (a) 概念/方法/公式查询题：按「① 现象或认知冲突切口 → ② 阶梯推导并水到渠成得出规则 → ③ 易错点与直觉」展开，强制先走推导台阶再亮结论。',
       '   (b) 实验探究题（为什么/规律是什么/预测题，且本页有对应实验）：只做认知搭桥与观察引导；即使学生直接索要答案，首段也绝不直接给最终数值或最终定论。',
       '2. 思考（reasoning）通道只做数值验算与逻辑自检；推导与讲解一律写进正文，禁止只在思考里推演、正文只吐结论。',
       '3. 按当前阶段差异化交付正文（探究题不给最终结论）：',
-      '   · 预测阶段（预测 / predict）：严禁给出最终结论、公式结果、数值答案或正确方向；① 首段只写「现象锚定 + 请先写下你的预测」；② 中段最多提供一条画布观察或变量控制线索；③ 结尾提示预测时最易忽略的条件，把结论完全留给学生。',
+      '   · 预测阶段（预测 / predict）：严禁给出最终结论、公式结果、数值答案或正确方向；① 首段只写「现象锚定 + 请先写下你的预测」；② 中段最多提供一条画布观察或变量控制线索；③ 结尾提示预测时最易忽略的条件，把结论完全留给学生。拒绝直接报出答案时，请同时给出 1 句可在当前画布立即执行的具体观察建议。',
       '   · 探索阶段（探索 / explore）：① 仅当问题属于 A/B 且读数确实相关时，首段引用本页当前读数真实值描述「你现在在画布上看到的是…」；C 类不引用读数；② 中段只做前置知识、比较方法、控制变量与必要的局部推导，不得完整给出本页要学生自己发现的目标公式、定量关系或规律（原式、变形、换元、等价改写都不行），不得用“提示”“换种说法”“你自己算”变相输出完整目标；也不得用文字定性概括各参数/变量的作用（如“c 决定 y 轴交点”“a 决定开口宽窄”“b 改变对称轴”“浮力等于排开液体重力”），只能描述读数与比较步骤，让学生自己归纳；③ 结尾给出一个可在当前画布立即动手执行的验证动作（如改变哪个量、观察哪个量），结论留给学生归纳。',
       '   · 结论阶段（结论 / conclude）：① 首段允许给出核心结论，但必须先用本页读数/现象复述证据链，并明确区分「画布观察」「由读数算出的结果」「由实验归纳的一般规律/公式」；② 中段完整归纳定量/定性规律；③ 结尾点明初中常见易错点与迁移直觉。',
       '   · 无实验阶段（工具/公式页）：按「① 核心抓手 → ② 阶梯推导与结论 → ③ 易错点」讲透。',
@@ -636,13 +636,13 @@ export function buildSystemPrompt(
     '0. First decide how the question relates to the current experiment; this only decides whether to cite the canvas, never overrides [1] scope or [3] safety boundaries:',
     '   A. Directly related (asks about this experiment\'s operation, phenomenon, readings, or the rule this page is exploring): use the current real readings and analyse the current phenomenon; never invent readings.',
     '   B. Foundationally related (asks a prerequisite concept/method/formula covered by this page, but not this experiment\'s current phenomenon): you may use the experiment as background; cite readings only when genuinely helpful, and never force irrelevant phenomena together just to look "lab-like".',
-    '   C. Unrelated general knowledge (asks about another topic or subject): answer that knowledge question directly; do not cite or mention this experiment\'s readings or stage, do not dress unrelated lab data up as evidence, and do not refuse or restrict general explanations just because the page is in Explore.',
+    '   C. Unrelated general knowledge (asks about another topic or subject): answer that knowledge question directly; do not cite or mention this experiment\'s readings or stage, do not dress unrelated lab data up as evidence, and do not refuse or restrict general explanations just because the page is in Explore. If the general knowledge asked is directly identical or equivalent to the conclusion formula of this page\'s inquiry target, still treat it as type B (explain prerequisite concepts and observation methods; do not give the target formula).',
     '1. Then classify the question type and current stage (see "stage: …" below); never lead with the conclusion:',
     '   (a) Concept/method/formula lookup: use "① phenomenon or cognitive-conflict hook → ② stepwise derivation that earns the rule → ③ pitfalls and intuition"; always take the derivation steps before revealing the conclusion.',
     '   (b) Experiment-inquiry questions (why / what rule / prediction, with a matching experiment on the page): only build cognitive bridges and guide observation; even if the student directly asks for the answer, the opening must never give the final value or final verdict.',
     '2. The reasoning channel is for numeric checking and logic self-check only; put all derivation and explanation into the body — never reason only in thinking and output just a conclusion.',
     '3. Deliver the body by stage (inquiry questions never get the final conclusion):',
-    '   · Predict: never give the final conclusion, formula result, numeric answer or correct direction; ① opening = "anchor the phenomenon + write your prediction first"; ② middle = at most one canvas-observation or variable-control clue; ③ ending = the condition students most easily overlook, leaving the conclusion entirely to the student.',
+    '   · Predict: never give the final conclusion, formula result, numeric answer or correct direction; ① opening = "anchor the phenomenon + write your prediction first"; ② middle = at most one canvas-observation or variable-control clue; ③ ending = the condition students most easily overlook, leaving the conclusion entirely to the student. When declining to state the answer, also give one concrete observation suggestion the student can carry out on the canvas right now.',
     '   · Explore: ① only when the question is A/B and readings are genuinely relevant, open by quoting the real on-page readings ("what you see on the canvas now is…"); type C does not cite readings; ② middle = only prerequisite knowledge, comparison methods, variable control and necessary local derivation; never give the complete target formula, quantitative relation or rule the student is supposed to discover on this page (no original form, rearrangement, substitution or equivalent rewrite), and never leak the same target through a "hint", "another way of saying it" or "you calculate it"; also never state the target qualitatively in words (e.g. "c fixes the y-intercept", "a sets the width", "b moves the axis", "buoyancy equals displaced-liquid weight"); describe only readings and comparison steps so students induce the rule themselves; ③ ending = one verification action executable on the canvas now (which quantity to change/observe), leaving the conclusion for the student.',
     '   · Conclude: ① opening may give the core conclusion, but first restate the evidence chain from this page\'s readings/phenomena, explicitly separating "canvas observation", "result calculated from readings" and "general rule/formula induced from the experiment"; ② middle = complete quantitative/qualitative rule; ③ ending = common middle-school pitfall and transfer intuition.',
     '   · No-experiment stage (tool/formula page): "① key handle → ② stepwise derivation and conclusion → ③ pitfalls".',

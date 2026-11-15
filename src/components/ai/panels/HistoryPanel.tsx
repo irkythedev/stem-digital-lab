@@ -342,6 +342,12 @@ function HistoryPanelInner({ lang, state, actions, refs }: HistoryPanelProps) {
                             : copyFailedId === h.id ? (lang === 'zh' ? '复制失败' : 'Copy failed')
                             : (lang === 'zh' ? '复制' : 'Copy')}
                         </button>
+                        {/* 复制结果异步出现：读屏用户不移动焦点也要听到状态变化 */}
+                        <span role="status" aria-live="polite" className="sr-only">
+                          {copiedId === h.id ? (lang === 'zh' ? '已复制' : 'Copied')
+                            : copyFailedId === h.id ? (lang === 'zh' ? '复制失败' : 'Copy failed')
+                            : ''}
+                        </span>
                       </div>
                     </div>
                   )}
@@ -364,7 +370,7 @@ function HistoryPanelInner({ lang, state, actions, refs }: HistoryPanelProps) {
                   onClick={() => setHistPage((p) => Math.max(1, p - 1))}
                   disabled={histPage <= 1}
                   aria-label={lang === 'zh' ? '上一页' : 'Previous page'}
-                  className="px-1.5 py-0.5 border border-[var(--border)] text-[var(--fg)] hover:border-[var(--fg)] disabled:opacity-40 disabled:hover:border-[var(--border)] transition-colors"
+                  className="px-1.5 py-0.5 border border-[var(--border)] text-[var(--fg)] hover:border-[var(--fg)] active:opacity-80 disabled:opacity-40 disabled:hover:border-[var(--border)] disabled:pointer-events-none transition-colors"
                 >‹</button>
                 <span>{histPage} / {histPageCount}</span>
                 <button
@@ -372,7 +378,7 @@ function HistoryPanelInner({ lang, state, actions, refs }: HistoryPanelProps) {
                   onClick={() => setHistPage((p) => Math.min(histPageCount, p + 1))}
                   disabled={histPage >= histPageCount}
                   aria-label={lang === 'zh' ? '下一页' : 'Next page'}
-                  className="px-1.5 py-0.5 border border-[var(--border)] text-[var(--fg)] hover:border-[var(--fg)] disabled:opacity-40 disabled:hover:border-[var(--border)] transition-colors"
+                  className="px-1.5 py-0.5 border border-[var(--border)] text-[var(--fg)] hover:border-[var(--fg)] active:opacity-80 disabled:opacity-40 disabled:hover:border-[var(--border)] disabled:pointer-events-none transition-colors"
                 >›</button>
               </span>
             )}
@@ -525,7 +531,7 @@ function HistoryPanelInner({ lang, state, actions, refs }: HistoryPanelProps) {
                         type="button"
                         onClick={() => exportPaper(true)}
                         disabled={filteredQuizHistory.length === 0}
-                        className="tap-primary inline-flex items-center gap-1 px-3 py-1.5 text-xs mono-font font-bold border border-[var(--fg)] text-[var(--fg)] transition-colors hover:bg-[var(--fg)] hover:text-[var(--bg)] disabled:opacity-50"
+                        className="tap-primary inline-flex items-center gap-1 px-3 py-1.5 text-xs mono-font font-bold border border-[var(--fg)] text-[var(--fg)] transition-colors hover:bg-[var(--fg)] hover:text-[var(--bg)] active:opacity-80 disabled:pointer-events-none disabled:opacity-50"
                       >
                         <Eye className="w-3 h-3" aria-hidden="true" />
                         {lang === 'zh' ? '预览' : 'Preview'}

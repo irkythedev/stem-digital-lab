@@ -18,6 +18,7 @@
  * 抢走本该属于上层的那一次 Esc。
  */
 import { useEffect, useRef } from 'react';
+import { isComposingEvent } from './ime';
 import { isTopOverlay, popOverlay, pushOverlay } from './overlay-stack';
 
 export function useEscapeKey(onEscape: () => void, enabled = true) {
@@ -32,6 +33,8 @@ export function useEscapeKey(onEscape: () => void, enabled = true) {
     pushOverlay(id);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // 输入法候选态按 Esc 是取消拼音，不是关闭浮层。
+      if (isComposingEvent(e)) return;
       if (!isTopOverlay(id)) return;
       handlerRef.current();
     };

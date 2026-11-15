@@ -13,13 +13,14 @@
  * - 自动注入当前页面知识（AiContext）到系统提示词，避免 AI 自由发挥；
  * - 免责声明常驻：AI 生成内容仅供参考，请以教材和老师讲解为准。
  */
-import { useEffect, useMemo, useReducer, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowDown, Check, ChevronDown, ChevronUp, ChevronsDown, CircleX, Copy, GraduationCap, History, Lightbulb, Minus, Pause, Play, RotateCcw, Settings, ShieldCheck, Sparkles, Square, TriangleAlert, Volume2, X, WifiOff, RotateCw } from 'lucide-react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useApp } from '../../lib/app-context';
 import { useTtsPlayer } from '../../lib/tts-player';
 import { useEscapeKey } from '../../lib/use-escape-key';
+import { isComposingEvent } from '../../lib/ime';
 import { useLockBodyScroll } from '../../lib/use-lock-body-scroll';
 import TtsStatusBadge from './TtsStatusBadge';
 import { symbolsForTopic } from '../../lib/physics-speech-symbols';
@@ -28,9 +29,9 @@ import { useAiContext } from '../../lib/ai-context';
 import { buildQuizSummaryPrompt, logPromptIssue } from '../../lib/ai-config';
 import { formatAiAnswerForClipboard } from '../../lib/ai-clipboard';
 import { formatLabState, getLabState, labIdFromPath, labSubmodeOf, stageLabel } from '../../lib/ai-dynamic-questions';
-import { clearHistory, isStoppedAnswer, listHistory, markStopped, markTruncated, saveHistory, stripStoppedMark, trimHistoryToLimit, type AiHistoryEntry } from '../../lib/ai-history';
+import { clearHistory, isStoppedAnswer, listHistory, markStopped, markTruncated, saveHistory, trimHistoryToLimit, type AiHistoryEntry } from '../../lib/ai-history';
+import { historyWindowMessages } from '../../lib/ai-conversation-window';
 import { STICK_THRESHOLD, isNearBottom } from '../../lib/ai-scroll';
-import { extractReasoningDigest } from '../../lib/ai-reasoning';
 import { clearQuizHistory, groupQuizByQuestion, listQuizHistory, trimQuizHistoryToLimit, wrongQuizHistory, type QuizHistoryEntry } from '../../lib/quiz-history';
 import { STORAGE_LIMIT_OPTIONS, loadStorageLimit, saveStorageLimit } from '../../lib/ai-storage-limit';
 import { getStorageUsageStats } from '../../lib/storage-usage';
@@ -40,6 +41,8 @@ import { buildQuizRecordsForSummary, computeQuizOverview } from '../../lib/quiz-
 import { verifyAiStatus } from '../../lib/ai-status';
 import { addTokenUsage, loadTokenUsage, tokenUsageTotal, type TokenUsageData } from '../../lib/token-usage';
 import AnswerRich, { InlineAnswer, prettyScripts } from './AnswerRich';
+import SelectionToolbar from './SelectionToolbar';
+import { buildSelectionPrompt } from '../../lib/selection-extract';
 import { FormulaText } from '../chemistry/ChemFormula';
 import { Mark, useStable } from './panels/panel-shared';
 import TermsPanel from './panels/TermsPanel';
@@ -183,8 +186,17 @@ function parseRecQuestions(text: string): { body: string; recs: string[] } {
 interface InternalChatComposerProps {
   lang: 'zh' | 'en';
   busy: boolean;
-  onSend: (text: string, includeContext: boolean) => Promise<void> | void;
+  /** 受控草稿：关闭面板/收起胶囊/切子视图都不丢，只有发送成功或会话重置才清空 */
+  draft: string;
+  onDraftChange: (next: string) => void;
+  /** 返回 true 表示问题确实进入发送流；false（空消息/busy/未配置/冷却）时保留草稿 */
+  onSend: (text: string, includeContext: boolean, precomposed?: boolean) => Promise<boolean> | boolean;
   onStop: () => void;
+  /** 划词引用：清洗后的选中文本；非空时输入框上方出现可移除引用条 */
+  quote?: string | null;
+  onClearQuote?: () => void;
+  /** 内网聊天条头部的「考考你」入口（公网无此槽位，仍用底部独立栏） */
+  quizSlot?: ReactNode;
 }
 
 const internalChatMods = import.meta.glob('../../internal/ai/InternalChatComposer.tsx', { eager: true });
@@ -192,6 +204,33 @@ const InternalChatComposer = (internalChatMods['../../internal/ai/InternalChatCo
   default?: ComponentType<InternalChatComposerProps>;
 } | undefined)?.default;
 const INTERNAL_CHAT_DISABLED = Boolean((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_DISABLE_INTERNAL_CHAT === '1');
+
+/**
+ * 划词追问的消息骨架里，引用与标签只是给模型的上下文：
+ * 历史列表和问题行只展示学生真正问的那一句，不把标签原样摊给学生看。
+ */
+function displayQuestionOf(precomposed: string): string {
+  return splitQuotedQuestion(precomposed).question;
+}
+
+/**
+ * 拆出划词引用与学生真正的提问：引用只用于纸墨引用条展示，标签永不外露。
+ */
+function splitQuotedQuestion(precomposed: string): { quote: string | null; question: string } {
+  const quoteMatch = precomposed.match(/^\s*<引用>([\s\S]*?)<\/引用>/);
+  const withoutQuote = precomposed.replace(/^\s*<引用>[\s\S]*?<\/引用>\s*/, '');
+  const inner = withoutQuote.match(/<学生提问>([\s\S]*?)<\/学生提问>/)?.[1] ?? withoutQuote;
+  const clean = (s: string) => s.replace(/<\/?[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const quote = quoteMatch ? clean(quoteMatch[1]) : '';
+  return { quote: quote || null, question: clean(inner) };
+}
+
+/** 用户气泡里的引用条：左侧细线 + 两行截断，正文在其下方。 */
+function QuoteBar({ quote }: { quote: string }) {
+  return (
+    <div className="mb-1.5 pl-2 border-l-2 border-[var(--border)] text-[11px] text-[var(--muted)] line-clamp-2">{quote}</div>
+  );
+}
 
 export default function AiAssistant() {
   const { lang, t, isOffline } = useApp();
@@ -619,6 +658,8 @@ export default function AiAssistant() {
     if (!paperPreview) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // 输入法候选态按 Esc 是取消拼音：既不能关预览，也不能让事件继续冒泡关面板。
+      if (isComposingEvent(e)) return;
       e.stopPropagation();
       closePaperPreview();
     };
@@ -810,12 +851,11 @@ export default function AiAssistant() {
     const open = openReasoningId === id;
     const thinking = id === 'live' && reasoningStreaming;
     const settled = sec > 0;
-    const digest = thinking ? extractReasoningDigest(text) : '';
     const label = lang === 'zh'
       ? (thinking ? `深度推演中 · ${reasoningElapsed}s · ${chars.toLocaleString()} 字` : (settled ? `▸ 已深度思考 ${sec}s（共 ${chars.toLocaleString()} 字，点击展开完整推演）` : `思考过程（正在思考 · ${chars.toLocaleString()} 字）`))
       : (thinking ? `Reasoning · ${reasoningElapsed}s · ${chars.toLocaleString()} chars` : (settled ? `▸ Thought for ${sec}s (${chars.toLocaleString()} chars, click to expand)` : `Thinking (in progress · ${chars.toLocaleString()} chars)`));
     return (
-      <div className="inline-block max-w-[95%] mb-1 rounded-md border border-[var(--border)]/60 bg-[var(--accent-light)]/40">
+      <div className="block w-full max-w-full mb-1 rounded-md border border-[var(--border)]/60 bg-[var(--accent-light)]/40">
         <div className="flex items-start gap-1">
           <button
             type="button"
@@ -829,7 +869,6 @@ export default function AiAssistant() {
             <Lightbulb className={thinking ? 'h-3.5 w-3.5 shrink-0 text-[var(--warn)] bulb-breathe' : 'h-3.5 w-3.5 shrink-0 text-[var(--muted)]'} aria-hidden="true" />
             <ChevronDown className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
             <span className="truncate">{label}</span>
-            {digest && <span className="ml-auto max-w-[42%] shrink-0 truncate text-[0.625rem] text-[var(--muted)]">— {digest}</span>}
           </button>
         </div>
         {open && (
@@ -893,7 +932,7 @@ export default function AiAssistant() {
     return () => window.clearInterval(id);
   }, [cooldownActive]);
   // 同页内多轮问答历史（内存态，上限 20 条；关闭面板/切换页面时清空——对齐页面锚定设计；持久化历史独立保留在 localStorage）
-  const [history, setHistory] = useState<{ user: string; assistant: string }[]>([]);
+  const [history, setHistory] = useState<{ user: string; quote?: string | null; assistant: string }[]>([]);
   const HISTORY_MAX = 20;
   /*
    * 历史刻度轨（minimap notches）：轮次 ≥2 之后，对话流里只留「正在看的那一轮」，
@@ -910,11 +949,21 @@ export default function AiAssistant() {
   const turnRefs = useRef<(HTMLDivElement | null)[]>([]);
   // 点刻度那一次平滑滚动的收尾定时器（滚完要把 scroll-behavior 摘回 auto）
   const jumpScrollTimer = useRef<number | null>(null);
-  const lastExchange = useRef<{ user: string; assistant: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const prevPathRef = useRef(location.pathname);
-  // 统一清空对话内容（页面切换 / 关闭面板共用；不动配置与面板位置）
-  const resetConversation = () => {
+  /*
+   * 草稿上提到会话层：关闭面板、收起胶囊、切换子视图都不再吞掉学生打了一半的问题。
+   * 只有「真正发送成功」（sendQuestion 返回 true）或会话重置（切页/换主题/清空）才清。
+   * pendingQuote 预留给二期「划词调用 AI」的待引用文本，同样随会话重置清空。
+   */
+  const [composerDraft, setComposerDraft] = useState('');
+  const [pendingQuote, setPendingQuote] = useState<string | null>(null);
+  /*
+   * 统一清空对话内容（页面切换 / 清空全部共用；不动配置与面板位置）。
+   * keepDraft=true 仅供关闭面板/收起胶囊：保留学生还没发出去的草稿（F-01/F-06），
+   * 其余入口（切页、换主题、清空全部）必须连草稿一起清，保持会话生命周期一致。
+   */
+  const resetConversation = (options: { keepDraft?: boolean } = {}) => {
     abortRef.current?.abort();
     quizAbortRef.current?.abort(); // 同时中止进行中的出题请求（P1：切页 quiz 状态残留）
     setPending(null); // 关键：清掉待发问题，防止切页后旧问题在新页面自动发送
@@ -933,7 +982,10 @@ export default function AiAssistant() {
     setPeekTurn(null);
     setHistoryExpanded(false);
     turnRefs.current = [];
-    lastExchange.current = null;
+    if (!options.keepDraft) {
+      setComposerDraft('');
+      setPendingQuote(null);
+    }
     resetQuiz(); // 清 quiz 状态与统计（P1）
     // 切页/关面板时若停留在 quiz 视图，回到对话（新页面知识点不同，避免空 quiz 卡住）
     setView((v) => (v === 'quiz' ? 'chat' : v));
@@ -946,6 +998,17 @@ export default function AiAssistant() {
     resetConversation();
     quizSession.resetQuiz();
     clearSettings();
+  };
+
+  /**
+   * 停止当前生成：同步解除发问冷却（F-08）。
+   * 学生点「停止」通常是想换个问法马上重发；若沿用 3 秒冷却闸，按钮看起来像没反应。
+   */
+  const stopGeneration = () => {
+    abortRef.current?.abort();
+    cooldownUntilRef.current = 0;
+    setCooldownLeft(0);
+    setBusy(false);
   };
 
   // 页面切换时清空对话内容（不与新页面知识锚定错位；保持面板打开与配置不变）
@@ -1517,8 +1580,16 @@ export default function AiAssistant() {
     navigate(path);
   };
 
-  /** 系统提示词：带当前主题与实验阶段（阶段由实验页写入易失注册表，见 ai-dynamic-questions.ts） */
-  const systemPromptForPage = () => {
+  /**
+   * 系统提示词：带当前主题与实验阶段（阶段由实验页写入易失注册表，见 ai-dynamic-questions.ts）。
+   *
+   * includeContext=false 只关掉「页面资料」与「当前读数」两个内容槽，**绝不退回裸提示词**：
+   * 主题、阶段、labId、子模式、人设、思考档位都必须保留。旧实现只传 lang、其余全空转，
+   * 把预测阶段与探究目标一起丢了——
+   * 学生只要关掉「附带实验上下文」，就能在 Predict 页面套出结论（F-03），
+   * 深度思考档位也随之失效（F-07）。
+   */
+  const systemPromptForPage = (includeContext = true) => {
     const labId = labIdFromPath(location.pathname);
     const lab = labId ? labMap[labId] : undefined;
     const state = getLabState(labId);
@@ -1530,11 +1601,11 @@ export default function AiAssistant() {
     return buildSystemPrompt(
       lang,
       aiCtx.topic ?? pageSubject(location.pathname, lang),
-      aiCtx.knowledge,
+      includeContext ? aiCtx.knowledge : undefined,
       stageLabel(state?.stage, lang),
       // 实验页用注册表里的学科判定（显示名里没有「物理」二字）；非实验页留给主题串回退
       lab ? lab.subjectId === 'physics' : undefined,
-      liveState,
+      includeContext ? liveState : undefined,
       // 页面人设（探究页的苏格拉底导师）：只改讲法，禁令仍以系统提示词第三节为准
       aiCtx.persona,
       lab?.subjectId,
@@ -1548,6 +1619,11 @@ export default function AiAssistant() {
   // 发送单轮问题（followUp=true 时携带上一轮问答作为上下文）
   // pinned = 重试时重放的快照：直接用当时那份 messages，不重新拼装
   // （学生失败后若又拖了滑块，重新拼装会悄悄换成另一个问题）
+  /**
+   * 发送单轮问题。
+   * @returns true = 已真正进入发送流；false = 被空消息 / busy / 未配置 / 冷却拦下。
+   * 内网聊天条据此决定是否清空草稿，避免「校验没通过却把学生输入吞掉」（F-12）。
+   */
   const sendQuestion = async (
     text: string,
     followUp = false,
@@ -1558,24 +1634,31 @@ export default function AiAssistant() {
     skipCooldown = false,
     /** 内网自由输入可关闭页面上下文注入；公开路径保持默认 true */
     includeContext = true,
-  ) => {
+    /**
+     * true = text 已是完整消息骨架（含 <引用>/<学生提问>），不再套一层学生提问标签，
+     * 否则划词引用会出现嵌套标签。
+     */
+    precomposed = false,
+  ): Promise<boolean> => {
     expandFromCapsule(); // 有提问就把胶囊展开，否则学生看不到回答
     const q = text.trim();
-    if (!q || busy) return;
+    if (!q || busy) return false;
+    const displayQ = precomposed ? displayQuestionOf(q) : q;
+    const quoteOfTurn = precomposed ? splitQuotedQuestion(q).quote : null;
     if (!config) {
       setOpen(true);
       flashToast(false, lang === 'zh' ? '请先在 AI 设置里保存配置' : 'Save your AI settings first');
-      return;
+      return false;
     }
     // 冷却闸：同步拦截双击 / 连按回车 / 连点追问（busy 因 setState 异步可能仍为 false）
     const cooldownNow = Date.now();
     if (!skipCooldown && cooldownNow < cooldownUntilRef.current) {
       flashToast(false, lang === 'zh' ? '请稍候…' : 'Please wait…');
-      return;
+      return false;
     }
     cooldownUntilRef.current = cooldownNow + SEND_COOLDOWN_MS;
     setCooldownLeft(SEND_COOLDOWN_MS);
-    setCurrentQuestion(q); // 立即更新问题行（推荐追问也即时生效，不等回答完成）
+    setCurrentQuestion(displayQ); // 立即更新问题行（推荐追问也即时生效，不等回答完成）
     // 新问题即最新一轮：刻度轨回到「跟随最新」，旧轮的 Hover 预览一并收起
     setFocusTurn(null);
     setPeekTurn(null);
@@ -1593,21 +1676,27 @@ export default function AiAssistant() {
     setBusy(true);
     const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = pinned
       ? pinned.map((m) => ({ ...m }))
-      : [{ role: 'system', content: includeContext ? systemPromptForPage() : buildSystemPrompt(lang, undefined, undefined) }];
-    if (!pinned && followUp && lastExchange.current) {
-      messages.push({ role: 'user', content: lastExchange.current.user });
-      // 中断过的回答在本地带 [已停止]/[stopped] 标记：发给模型前必须剥掉，
-      // 否则人造标记会被当成正文回灌进上下文
-      messages.push({ role: 'assistant', content: stripThinkingFromHistory(stripStoppedMark(lastExchange.current.assistant)) });
+      : [{ role: 'system', content: systemPromptForPage(includeContext) }];
+    // 多轮窗口：追问不再只带上一轮，而是最近 3 轮（≤4000 字，见 ai-conversation-window）。
+    // 窗口内已剥掉思考标签与 [已停止] 标记，避免人造文本被当成正文回灌。
+    if (!pinned && followUp) {
+      messages.push(...historyWindowMessages(history));
     }
     if (!pinned) {
       messages.push({
         role: 'user',
-        content: lang === 'zh' ? `<学生提问>${sanitizeTagPayload(q)}</学生提问>` : `<student_question>${sanitizeTagPayload(q)}</student_question>`,
+        content: precomposed
+          ? q
+          : lang === 'zh'
+            ? `<学生提问>${sanitizeTagPayload(q)}</学生提问>`
+            : `<student_question>${sanitizeTagPayload(q)}</student_question>`,
       });
     }
     attemptRef.current = { q, followUp, task, messages: messages.map((m) => ({ ...m })) };
-    abortRef.current = new AbortController();
+    // 本轮专属 controller：停止后立刻重发时，旧请求的 catch 只能看到自己的
+    // signal.aborted，绝不会把旧错误写进新请求的失败态（F-09）。
+    const controller = new AbortController();
+    abortRef.current = controller;
     const t0 = performance.now();
     // 用量实时统计：会话基准（本轮之前的累计）固定，prompt 一次计入，输出随流式滚动增长
     const baseTokens = usage?.tokens ?? 0;
@@ -1660,7 +1749,7 @@ export default function AiAssistant() {
             speed: Math.round(outTokens / elapsedSec),
           });
         },
-        abortRef.current.signal,
+        controller.signal,
         CHAIN_MAX_TOKENS.chat, // 默认不下发上限：思考型模型的思考算在 max_tokens 里，封顶会让正文一个字符都不出
         (r) => {
           // 思考增量：也算学生付费的输出，计入本轮用量（想得多=花得多，学生看得见）
@@ -1722,22 +1811,21 @@ export default function AiAssistant() {
         return fallbackRecTemplates(topic, lang);
       });
       // 历史与追问上下文只存干净的 body（剥离「可以继续了解」追问段，避免回答内重复显示）
-      lastExchange.current = { user: q, assistant: body };
       // 入历史（上限 HISTORY_MAX，超出丢最旧）
-      setHistory((h) => [...h.slice(-(HISTORY_MAX - 1)), { user: q, assistant: body }]);
+      setHistory((h) => [...h.slice(-(HISTORY_MAX - 1)), { user: displayQ, quote: quoteOfTurn, assistant: body }]);
       // 持久化到本地（纯浏览器 localStorage，上限 100 条；仅存最终完整回答）
       saveHistory({
         path: location.pathname + location.search,
         subject: pageSubject(location.pathname, lang) ?? '',
         topic: (aiCtx.topic ?? pageSubject(location.pathname, lang)) ?? '',
-        question: q,
+        question: displayQ,
         answer: body,
         model: config.model ?? '',
       });
       setPersistHistory(listHistory());
       // 思考原文只存会话内存（最多 20 轮），保留完整文本用于真实字数展示；不落盘，localStorage 由 ai-history 清洗
       if (reasoningText) {
-        const key = turnKey(q, body);
+        const key = turnKey(displayQ, body);
         setReasoningByTurn((m) => {
           const next: Record<string, { text: string; sec: number }> = {
             ...m,
@@ -1756,35 +1844,63 @@ export default function AiAssistant() {
       // 会随面板关闭一起消失，追问也接不上。
       const kept = markStopped(stripThinkingFromHistory(accText), lang);
       if (kept) {
-        lastExchange.current = { user: q, assistant: kept };
-        setHistory((h) => [...h.slice(-(HISTORY_MAX - 1)), { user: q, assistant: kept }]);
+        setHistory((h) => [...h.slice(-(HISTORY_MAX - 1)), { user: displayQ, quote: quoteOfTurn, assistant: kept }]);
         saveHistory({
           path: location.pathname + location.search,
           subject: pageSubject(location.pathname, lang) ?? '',
           topic: (aiCtx.topic ?? pageSubject(location.pathname, lang)) ?? '',
-          question: q,
+          question: displayQ,
           answer: kept,
           model: config.model ?? '',
         });
         setPersistHistory(listHistory());
-        setAnswer(''); // 已入历史：清空当前轮，避免同一内容在历史区与当前轮显示两遍
+        // 只有仍是本轮时才动当前轮 UI：停止后立即重发时，旧请求可能在新回答
+        // 已经流出后才发现自己被中止，这一下 setAnswer('') 会把新正文擦掉。
+        if (abortRef.current === controller) setAnswer('');
       }
-      // 使用 signal.aborted 判断（比字符串匹配可靠，兼容不同浏览器错误消息）
-      if (abortRef.current && !abortRef.current.signal.aborted) {
+      // 用本轮 controller 判断（不是「当前 abortRef」）：停止后马上重发时，
+      // abortRef 已指向新请求，若读它会把旧请求的中止误判成「当前请求失败」。
+      if (abortRef.current === controller && !controller.signal.aborted) {
         // 分类归一：文案、是否给「重试」、429 是否先倒计时，全部由 kind 决定
         const classified = classifyChatFailure(e, { offline: isOffline });
         attemptsRef.current += 1;
         setFailure({ ...classified, attempts: attemptsRef.current });
       }
     }
-    setReasoningStreaming(false); // 收尾兜底：失败/中止/正常结束一律停止呼吸
-    setBusy(false);
+    // 失败/中止/正常结束一律停止呼吸；旧请求不得改写新请求的 busy 态。
+    if (abortRef.current === controller) {
+      setReasoningStreaming(false); // 收尾兜底
+      setBusy(false);
+    }
+    return true;
+  };
+
+  /**
+   * 划词预设动作（公网 / 内网共用）：选中文本只作为引用数据，提问由系统固定。
+   * precomposed=true 表示消息骨架已带 <引用>/<学生提问>，sendQuestion 不再套第二层标签。
+   */
+  const runSelectionAction = (action: 'explain' | 'rephrase', text: string) => {
+    // 面板收起时也要先打开：答案必须可见，否则学生点完只看到胶囊消失。
+    setView('chat');
+    setOpen(true);
+    void sendQuestion(buildSelectionPrompt(action, text, lang), true, undefined, 'chat', false, true, true);
+  };
+
+  /**
+   * 内网引用追问：文本写入待引用位 → 展开面板并切到对话视图；
+   * 输入框由 composer 在 quote 变化时自动聚焦，学生可以直接接着打字。
+   */
+  const requestQuote = (text: string) => {
+    setPendingQuote(text);
+    setView('chat');
+    setOpen(true);
+    expandFromCapsule();
   };
 
   /**
    * 重试上一轮：重放当时的 messages 快照（原地覆盖，不追加新轮次）。
    *
-   * 失败轮从来不入 history / lastExchange，所以「原地覆盖」是天然的：
+   * 失败轮从来不入 history，所以「原地覆盖」是天然的：
    * 清掉失败态、用同一份请求重发即可 —— 不会在历史里留下重复问答。
    */
   const retryLastAttempt = () => {
@@ -1828,11 +1944,8 @@ export default function AiAssistant() {
     const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
       { role: 'system', content: systemPromptForPage() },
     ];
-    // 携带上一轮问答作为「刚才讨论的主题」上下文（与追问同模式，避免换一批飘回页面主题）
-    if (lastExchange.current) {
-      messages.push({ role: 'user', content: lastExchange.current.user });
-      messages.push({ role: 'assistant', content: stripThinkingFromHistory(lastExchange.current.assistant) });
-    }
+    // 携带最近 3 轮作为「刚才讨论的主题」上下文（与追问同一条滑动窗口，避免换一批飘回页面主题）
+    messages.push(...historyWindowMessages(history));
     messages.push({ role: 'user', content: lang === 'zh' ? '请仅针对刚才讨论的主题，换一批给出 3 个不同的学生视角独立追问（每行一个，编号 1. 2. 3.，不要解释；必须写明具体物理量、化学式或术语，严禁用「它」「这个」等指代，也不是确认类反问）' : 'Based only on the topic just discussed, give 3 new self-contained follow-up questions from a student\'s perspective (one per line, numbered 1. 2. 3., no explanation; name the specific quantity, formula or substance — no pronouns like "it" or "this", and no confirmation questions).' });
     try {
       const t0 = performance.now();
@@ -1869,9 +1982,9 @@ export default function AiAssistant() {
     setCollapsedPersisted(true);
   };
 
-  /** 收起面板（关闭按钮与 Esc 共用同一套动作） */
+  /** 收起面板（关闭按钮与 Esc 共用同一套动作）。关面板只清会话，保留没发出去的草稿。 */
   const closePanel = () => {
-    resetConversation();
+    resetConversation({ keepDraft: true });
     setOpen(false);
     setPending(null);
   };
@@ -1881,7 +1994,7 @@ export default function AiAssistant() {
   useEscapeKey(() => {
     if (collapsed) { expandFromCapsule(); return; }
     if (view !== 'chat') { setView('chat'); return; }
-    resetConversation();
+    resetConversation({ keepDraft: true });
     setOpen(false);
     setPending(null);
   }, open);
@@ -1944,7 +2057,26 @@ export default function AiAssistant() {
   const historyActions = useStable(() => ({ applyStorageLimit, backToPaperOptions, cancelStorageLimit, clearHistoryAll, clearQuizHistoryAll, closePaperPreview, confirmStorageLimit, copyAnswer, exportPaper, gotoHistoryPath, renderSpeakControls, retryWrongQuestion, runQuizSummary, setExpandedHistId, setHistPage, setHistoryTab, setPaperOpen, setPaperOpts, setPaperPreview, setQuizExpandedId, setQuizOverviewOpen, setQuizPage, setQuizScope, setQuizSubjFilter, setQuizSummaryConfirm, setQuizTopicFilter, setQuizTopicMenuOpen, setSubjFilter, setTopicFilter, setTopicMenuOpen, setView }));
   const historyRefs = useMemo(() => ({ quizTopicMenuRef, topicMenuRef }), [quizTopicMenuRef, topicMenuRef]);
 
-  if (!open) return null;
+  /*
+   * 划词胶囊挂在面板之外：它要覆盖正文（含面板内的 AI 回答），所以层级必须高于面板本身；
+   * 「引用追问」只在真正挂载了内网聊天条时出现，公网镜像恒为两项公共动作。
+   *
+   * 面板收起时仍然渲染它（见下方 early return）：AiAssistant 一旦挂载就常驻，
+   * 学生收起面板后继续读使用说明/结论区，仍可划词直接让 AI 解释或换个说法，
+   * 点击动作会自行把面板重新打开。首次打开面板前 AiPanelHost 尚未挂载，此时无胶囊。
+   */
+  const selectionToolbar = (
+    <SelectionToolbar
+      lang={lang}
+      busy={busy}
+      allowQuote={Boolean(InternalChatComposer && !INTERNAL_CHAT_DISABLED)}
+      onExplain={(text) => runSelectionAction('explain', text)}
+      onRephrase={(text) => runSelectionAction('rephrase', text)}
+      onQuote={requestQuote}
+    />
+  );
+
+  if (!open) return selectionToolbar;
 
   // 移动端（<640px，含窄屏）：面板改为顶部锚定的近全宽卡片——忽略桌面拖拽/缩放记忆、隐藏缩放手柄、限制最大高度不超可视区
   const isMobile = isMobileViewport; // 由上方 matchMedia 状态驱动，缩放/旋转会实时更新
@@ -2005,13 +2137,30 @@ export default function AiAssistant() {
     setPeekTurn(null);
   };
 
+  /*
+   * 「考考你」入口只有一份：内网聊天条挂到它的头部槽位（底部栏从 3 层收成 2 层），
+   * 公网无聊天条时仍渲染原来的独立栏。按钮本身不因生成中而卸载，只置灰，
+   * 避免流式开始/结束时底部整块高度跳变（F-10）。
+   */
+  const quizEntry = config && pageSubject(location.pathname, lang) ? (
+    <button
+      type="button"
+      onClick={() => { resetQuiz(); setView('quiz'); }}
+      disabled={busy}
+      className="compact inline-flex items-center gap-1.5 py-1 text-[0.6875rem] mono-font text-[var(--muted)] hover:text-[var(--fg)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+    >
+      <GraduationCap className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+      {lang === 'zh' ? '考考你' : 'Quiz'}
+    </button>
+  ) : null;
+
   return (
     <>
       {/* 移动端遮罩层：点击空白处安全关闭，同时给软键盘弹出提供稳定视口边界 */}
       {isMobile && (
         <div
           className="fixed inset-0 z-overlay bg-black/45 backdrop-blur-sm"
-          onClick={() => { resetConversation(); setOpen(false); setPending(null); }}
+          onClick={() => { resetConversation({ keepDraft: true }); setOpen(false); setPending(null); }}
           aria-hidden="true"
         />
       )}
@@ -2378,6 +2527,7 @@ export default function AiAssistant() {
                     }}
                     className="space-y-1.5"
                   >
+                    {h.quote && <QuoteBar quote={h.quote} />}
                     <p className="text-[0.625rem] mono-font text-[var(--muted)]">{lang === 'zh' ? '问题' : 'Question'}: <FormulaText text={h.user} lang={lang} /></p>
                     {reasoningByTurn[turnKey(h.user, h.assistant)] && (
                       <div className="text-left">
@@ -2390,7 +2540,7 @@ export default function AiAssistant() {
                     )}
                     <div className="text-left">
                       <div className="inline-block max-w-[95%] min-w-0 break-words px-2.5 py-1.5 border border-[var(--border)] text-left text-xs leading-relaxed whitespace-pre-wrap ai-answer">
-                        <AnswerRich text={h.assistant} />
+                        <AnswerRich text={h.assistant} selectable />
                         {renderSpeakControls(h.assistant, aiCtx.topic, `mem-${i}`)}
                       </div>
                     </div>
@@ -2399,9 +2549,8 @@ export default function AiAssistant() {
                       <button
                         type="button"
                         onClick={() => {
-                          // 把上下文钉在这一轮（lastExchange 可能已指向别的轮次），
-                          // 并剥掉中断标记，保证发给模型的正文是干净的
-                          lastExchange.current = { user: h.user, assistant: stripStoppedMark(h.assistant) };
+                          // 续写走同一条 3 轮滑动窗口：被中断的这一轮已在 history 里，
+                          // 窗口清洗会剥掉 [已停止] 标记，无需在此手工钉上下文。
                           void sendQuestion(t.aiContinue.ask, true);
                         }}
                         disabled={busy || cooldownActive}
@@ -2425,7 +2574,7 @@ export default function AiAssistant() {
                       <div className={`inline-block max-w-[95%] min-w-0 break-words px-2.5 py-1.5 ${answer ? 'border border-[var(--border)]' : ''} text-left text-xs leading-relaxed whitespace-pre-wrap ai-answer`}>
                         {answer ? (
                           <div style={{ animation: 'answer-fade-in 0.2s ease' }}>
-                            <AnswerRich text={answer} caret={caretPhase !== 'off'} caretFading={caretPhase === 'fading'} />
+                            <AnswerRich text={answer} caret={caretPhase !== 'off'} caretFading={caretPhase === 'fading'} selectable />
                           </div>
                         ) : reasoning ? null : (
                           <div className="flex justify-center" aria-label={lang === 'zh' ? '思考中' : 'Thinking'}>
@@ -2570,33 +2719,33 @@ export default function AiAssistant() {
             )}
             {busy && (
               <div className="pt-1 flex justify-end">
-                <button type="button" onClick={() => { abortRef.current?.abort(); setBusy(false); }} className="rounded px-1 py-1 text-[0.625rem] mono-font text-[var(--muted)] hover:text-[var(--fg)] active:bg-[var(--accent-light)] transition-colors">
+                <button type="button" onClick={stopGeneration} className="rounded px-1 py-1 text-[0.625rem] mono-font text-[var(--muted)] hover:text-[var(--fg)] active:bg-[var(--accent-light)] transition-colors">
                   {lang === 'zh' ? '停止' : 'Stop'}
                 </button>
               </div>
             )}
           </div>
           {/* 内网专属自由输入：公网镜像无该文件时 glob 为空，静默不渲染 */}
-          {InternalChatComposer && !INTERNAL_CHAT_DISABLED && (
+          {InternalChatComposer && !INTERNAL_CHAT_DISABLED ? (
             <InternalChatComposer
               lang={lang}
               busy={busy}
-              onSend={(text, includeContext) => sendQuestion(text, false, undefined, 'chat', false, includeContext)}
-              onStop={() => { abortRef.current?.abort(); setBusy(false); }}
+              draft={composerDraft}
+              onDraftChange={setComposerDraft}
+              // 自由输入也带最近 3 轮窗口：连续追问不再丢上下文（F-02/F-14）
+              onSend={(text, includeContext, precomposed) => sendQuestion(text, true, undefined, 'chat', false, includeContext, precomposed)}
+              onStop={stopGeneration}
+              quote={pendingQuote}
+              onClearQuote={() => setPendingQuote(null)}
+              quizSlot={quizEntry}
             />
-          )}
-          {/* 考考你：AI 基于当前页面知识点出单选题（仅在实验/工具/科目等知识点页面显示） */}
-          {!busy && config && pageSubject(location.pathname, lang) && (
-            <div className="shrink-0 px-3 py-1.5 border-t border-[var(--border)]">
-              <button
-                type="button"
-                onClick={() => { resetQuiz(); setView('quiz'); }}
-                className="compact inline-flex items-center gap-1.5 py-1 text-[0.6875rem] mono-font text-[var(--muted)] hover:text-[var(--fg)] transition-colors"
-              >
-                <GraduationCap className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-                {lang === 'zh' ? '考考你' : 'Quiz'}
-              </button>
-            </div>
+          ) : (
+            /* 公网无聊天条时保留原独立栏；内网已把入口并到聊天条头部，底部只留状态栏一层 */
+            quizEntry && (
+              <div className="shrink-0 px-3 py-1.5 border-t border-[var(--border)]">
+                {quizEntry}
+              </div>
+            )
           )}
           {/* 底部状态栏：rounded-b-2xl 让这块 --accent-light 底色自己贴合外壳圆角，
               不靠裁剪也能收干净（否则四角会留一条底色的直角边）。移动端底部是方的（border-b-0）。 */}
@@ -2636,6 +2785,11 @@ export default function AiAssistant() {
     {showTokenUsage && (
       <TokenUsageDialog usage={tokenUsage} lang={lang} onClose={() => setShowTokenUsage(false)} />
     )}
+    {/*
+     * 划词胶囊挂在面板之外：它要覆盖正文（含面板内的 AI 回答），所以层级必须高于面板本身；
+     * 「引用追问」只在真正挂载了内网聊天条时出现，公网镜像恒为两项公共动作。
+     */}
+    {selectionToolbar}
     </>
   );
 

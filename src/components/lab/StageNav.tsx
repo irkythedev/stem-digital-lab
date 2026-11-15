@@ -69,7 +69,7 @@ export default function StageNav({
               type="button"
               onClick={() => setStage(s)}
               aria-current={active ? 'step' : undefined}
-              className={`compact lab-control-28 inline-flex h-7 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-[6px] px-1.5 font-medium transition-all touch-manipulation sm:flex-none sm:px-3 ${
+              className={`compact lab-control-28 inline-flex h-7 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-1.5 font-medium transition-colors duration-150 active:opacity-80 touch-manipulation sm:flex-none sm:px-3 ${
                 active
                   ? 'bg-[var(--fg)] text-[var(--card-bg)] shadow-2xs'
                   : 'bg-transparent text-[var(--muted)] hover:text-[var(--fg)]'

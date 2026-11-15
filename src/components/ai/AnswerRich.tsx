@@ -154,7 +154,18 @@ function withCaret(nodes: ReactNode[], caret: boolean, caretFading: boolean): Re
 }
 
 /** AI 回答富文本渲染入口 */
-function AnswerRich({ text, caret = false, caretFading = false }: { text: string; caret?: boolean; caretFading?: boolean }) {
+function AnswerRich({
+  text,
+  caret = false,
+  caretFading = false,
+  selectable = false,
+}: {
+  text: string;
+  caret?: boolean;
+  caretFading?: boolean;
+  /** 允许划词调用 AI：用 display:contents 包一层标记，不产生任何布局盒。 */
+  selectable?: boolean;
+}) {
   const nodes = useMemo(() => {
     const parts = text.split(BLOCK_RE);
     const out: ReactNode[] = [];
@@ -171,7 +182,15 @@ function AnswerRich({ text, caret = false, caretFading = false }: { text: string
     });
     return out;
   }, [text]);
-  return <>{withCaret(nodes, caret, caretFading)}</>;
+  const content = <>{withCaret(nodes, caret, caretFading)}</>;
+  // 只在显式要求划词时加标记：打印卷面等场景默认关闭，避免把整张卷子变成可引用区。
+  return selectable ? (
+    <div className="contents" data-ai-selectable="">
+      {content}
+    </div>
+  ) : (
+    content
+  );
 }
 
 /**

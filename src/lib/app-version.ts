@@ -1,2 +1,2 @@
 /** 应用版本号（与 package.json 同步维护） */
-export const APP_VERSION = '0.53.0';
+export const APP_VERSION = '0.54.0';

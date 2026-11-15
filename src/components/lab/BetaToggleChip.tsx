@@ -19,7 +19,7 @@ export default function BetaToggleChip({ showBeta, onChange, count, lang, classN
         event.stopPropagation();
         onChange(!showBeta);
       }}
-      className={`h-7 px-2.5 rounded-md font-mono text-xs inline-flex items-center gap-2 cursor-pointer select-none transition-all ${
+      className={`h-7 px-2.5 rounded-md font-mono text-xs inline-flex items-center gap-2 cursor-pointer select-none transition-colors duration-150 active:opacity-80 ${
         showBeta
           ? 'border border-solid border-[var(--fg)] bg-[var(--panel-bg)] text-[var(--fg)] shadow-2xs'
           : 'border border-dashed border-[var(--border)] bg-transparent text-[var(--muted)] hover:text-[var(--fg)] hover:border-[var(--fg)]'

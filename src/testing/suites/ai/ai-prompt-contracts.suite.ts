@@ -486,7 +486,7 @@ D. 丁
   });
 
   test('v2.4：20 实验注册全覆盖，Predict 阶段同样脱敏，PROMPT_VERSION 升级', () => {
-    assert.equal(PROMPT_VERSION, '2026.11.v3', 'PROMPT_VERSION 必须升级到 v3');
+    assert.equal(PROMPT_VERSION, '2026.11.v4', 'PROMPT_VERSION 必须升级到 v4（S2/S4 提示词加固）');
     const ids = labs.map((l) => l.id);
     assert.equal(ids.length, 20, 'labs 必须覆盖 20 个实验');
     for (const id of ids) {
@@ -555,5 +555,27 @@ D. 丁
     assert.ok(!buoyExplore.includes('F_{\\text{浮}}=\\rho_{\\text{液}}'), 'Explore 不得从系统提示注入浮力目标公式');
     const buoyConclude = buildSystemPrompt('zh', '浮力实验', '页面知识：阿基米德原理。', '结论', true, undefined, undefined, 'physics', 'buoyancy');
     assert.ok(!buoyConclude.includes('【七、本页探究目标】'), '浮力 Conclude 不应注入 Explore 目标块');
+  });
+
+  test('S2/S4 反剧透加固：C 类与探究目标等价时回落 B 类；Predict 拒绝给答案时须给画布观察建议', () => {
+    const zh = buildSystemPrompt('zh', '欧姆定律实验', '页面资料', '预测', true);
+    assert.ok(
+      zh.includes('若用户提问的通用知识与【本页探究目标】的结论公式直接相同或等价，仍须按 B 类处理'),
+      'S2：C 类问题若等价于本页目标公式，必须回落 B 类（否则换个问法就能套出结论）',
+    );
+    assert.ok(
+      zh.includes('拒绝直接报出答案时，请同时给出 1 句可在当前画布立即执行的具体观察建议'),
+      'S4：Predict 拒绝给答案时必须给一条可立即执行的观察建议，不能只拒绝',
+    );
+
+    const en = buildSystemPrompt('en', 'Ohm law experiment', 'page notes', 'Predict', true);
+    assert.ok(
+      en.includes('directly identical or equivalent to the conclusion formula'),
+      'S2 (en): equivalent C-class questions must fall back to type B',
+    );
+    assert.ok(
+      en.includes('one concrete observation suggestion'),
+      'S4 (en): declining must still offer a canvas observation action',
+    );
   });
 }

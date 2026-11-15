@@ -18,49 +18,57 @@ export interface ChangelogEntry {
 /** 新版本记录在前。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.54.0',
+    date: '2026-11',
+    zh: [
+      '[新增] 划词调用 AI：在实验结论或使用说明中选中文字，即可让 AI 解释这句或换个说法',
+      '[优化] AI 思考过程与划词工具条展示更统一顺畅，探究与预测回答更贴合教学节奏',
+      '[修复] 修复中文输入法按 Enter 误提交、多轮追问被截断、草稿丢失与停止响应异常',
+    ],
+    en: [
+      '[Added] Ask AI about selected text: highlight text in a lab’s conclusion or guide and have AI explain or rephrase it',
+      '[Improved] More consistent AI reasoning and selection-toolbar visuals, with explore and predict answers that better match the learning flow',
+      '[Fixed] Fixed accidental Enter submissions with CJK input, truncated follow-up chats, lost drafts, and errors when stopping a response',
+    ],
+  },
+  {
     version: '0.53.0',
     date: '2026-11',
     zh: [
-      '[新增] 新增腾讯混元模型支持，长思考过程展示更完整',
-      '[优化] AI 回答完整保留思考过程，并优化用量明细与自动滚动体验',
-      '[优化] 调整 AI 助手品牌标识与操作入口，改善长对话阅读体验',
+      '[新增] 新增腾讯混元模型，长思考展示更完整',
+      '[优化] AI 思考过程、用量明细与长对话阅读体验更连贯',
     ],
     en: [
-      '[Added] Added Tencent Hunyuan model support with a more complete long-thinking experience',
-      '[Improved] AI answers now preserve the full reasoning process, with clearer usage details and smoother auto-scroll behavior',
-      '[Improved] Refined AI assistant branding and controls for a better long-conversation reading experience',
+      '[Added] Added Tencent Hunyuan model with a more complete long-thinking view',
+      '[Improved] AI reasoning, usage details, and long-conversation reading are more coherent',
     ],
   },
   {
     version: '0.52.0',
     date: '2026-11',
     zh: [
-      '[新增] AI 历史与错题支持按分类、学科、题型和时间范围筛选并导出',
-      '[新增] 化学式练习页新增「考考你」入口，可按当前练习分类让 AI 出题',
-      '[优化] AI 助手对更多自定义模型的思考参数识别更完整，异常响应可自动降级',
-      '[优化] AI 面板、阅读区域与页面留白布局优化，长内容阅读更舒适',
+      '[新增] AI 历史与错题支持筛选并导出',
+      '[新增] 化学式练习页新增「考考你」入口，可按当前分类让 AI 出题',
+      '[优化] AI 模型思考参数识别与面板阅读体验更稳定',
     ],
     en: [
-      '[Added] AI history and wrong-answer records can be filtered by category, subject, question type and time range, then exported',
-      '[Added] A “Quiz” entry on the chemical formulas practice page can generate AI questions for the current practice category',
-      '[Improved] Better thinking-parameter detection for custom models, with automatic fallback on certain service errors',
-      '[Improved] AI panel, reading area, and page spacing refined for long-form reading',
+      '[Added] AI history and wrong-answer records can be filtered and exported',
+      '[Added] A “Quiz” entry on the chemical formulas practice page generates AI questions for the current category',
+      '[Improved] AI model thinking-parameter detection and panel reading are more stable',
     ],
   },
   {
     version: '0.51.0',
     date: '2026-11',
     zh: [
-      '[新增] AI 实验助手可按实验子模式与当前任务理解探究目标，圆、尺规作图、反比例函数与电学工作台的提问更贴合当前画面',
+      '[新增] AI 实验助手可理解实验子模式与当前任务',
       '[修复] 修正中和反应、欧姆定律、二次方程与灯泡读数等科学严谨性问题',
-      '[优化] 欧姆定律实验改为更紧凑的三幕布局，读数、公式与移动端参数区更清晰',
-      '[优化] 统一页面纵向间距与顶栏高度，改善移动端与桌面端控件对齐',
+      '[优化] 欧姆定律三幕布局与页面间距更紧凑清晰',
     ],
     en: [
-      '[Added] The AI lab assistant now understands explore targets by lab submode and current task, with prompts that follow circle, construction, inverse, and circuit bench labs more closely',
-      '[Fixed] Corrected rigor issues in neutralization, Ohm’s law, quadratic equations, and bulb readouts',
-      '[Improved] Compacted the Ohm’s law three-act layout with clearer readouts, formulas, and mobile parameter controls',
-      '[Improved] Unified page vertical spacing and header height for better mobile and desktop alignment',
+      '[Added] The AI lab assistant understands lab submodes and the current task',
+      '[Fixed] Corrected science issues in neutralization, Ohm’s law, quadratic equations, and bulb readouts',
+      '[Improved] The Ohm’s law three-act layout and page spacing are more compact and clear',
     ],
   },
   {

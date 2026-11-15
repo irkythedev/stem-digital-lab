@@ -15,9 +15,9 @@
  * 与既有 touch-target-guards / periodic-table-guards 同一套做法（零 DOM）。
  */
 import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import type { TestFn } from '../../harness';
-import { repoPath } from '../../repo-paths';
+import { repoPath, repoTarget } from '../../repo-paths';
 import { isTopOverlay, overlayStackDepth, popOverlay, pushOverlay } from '../../../lib/overlay-stack';
 import { isVersionNewer, parseVersion } from '../../../lib/version-compare';
 import { isComposingEvent } from '../../../lib/ime';
@@ -260,6 +260,23 @@ export function registerUiLayerGuardsTests(test: TestFn): void {
     ]) {
       assert.match(readSrc(file), /isComposingEvent\(e\.nativeEvent\)/, `${file} 的 Enter 处理器未接入 IME 防护`);
     }
+    // src/internal/ 是 NEVER_PUBLIC 物理隔离目录：公网镜像里该文件不存在。
+    // 内网必须守住，公网则条件跳过，绝不能让剥离子树后的镜像测试失败。
+    // 这里必须用 repoTarget（只校验路径边界），不能用 repoPath——后者会先抛「目标不存在」。
+    const internalComposer = 'src/internal/ai/InternalChatComposer.tsx';
+    const fullPath = repoTarget(internalComposer);
+    if (existsSync(fullPath)) {
+      assert.match(
+        readFileSync(fullPath, 'utf8'),
+        /isComposingEvent\(e\.nativeEvent\)/,
+        `${internalComposer} 的 Enter 处理器未接入 IME 防护`,
+      );
+    }
+  });
+
+  test('IME 候选态 Esc 不得关闭浮层（useEscapeKey 与卷面预览）', () => {
+    assert.match(readSrc('src/lib/use-escape-key.ts'), /isComposingEvent\(e\)/, 'useEscapeKey 的 Esc 未接入 IME 防护');
+    assert.match(readSrc('src/components/ai/AiAssistant.tsx'), /isComposingEvent\(e\)/, '卷面预览 Esc 未接入 IME 防护');
   });
 
 }
