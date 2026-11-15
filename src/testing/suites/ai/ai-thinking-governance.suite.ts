@@ -12,7 +12,7 @@
 import assert from 'node:assert';
 import type { TestFn } from '../../harness';
 import {
-  CHAIN_MAX_TOKENS, MIN_OUTPUT_TOKENS, buildFillJudgePrompt, buildSystemPrompt, resolveMaxTokens, resolveThinkingDispatch, sanitizeTagPayload, streamChat, streamChatWithRecovery, stripThinkingFromHistory,
+  CHAIN_MAX_TOKENS, MIN_OUTPUT_TOKENS, buildFillJudgePrompt, buildSystemPrompt, clearUnsupportedThinkingModels, inferModelFamily, normalizeModelId, resolveMaxTokens, resolveThinkingDispatch, sanitizeTagPayload, streamChat, streamChatWithRecovery, stripThinkingFromHistory, thinkingPlanFor,
   type AiConfig,
 } from '../../../lib/ai-config';
 
@@ -50,6 +50,72 @@ async function captureRequest(initCfg: AiConfig, task: 'judge'): Promise<Record<
 }
 
 export function registerAiThinkingGovernanceTests(test: TestFn, testAsync: TestFn): void {
+  // ── 跨端点模型指纹：custom 网关命中内置模型时仍复用思考约束 ──
+  test('custom 模型指纹：聚合前缀归一后按家族复用思考参数', () => {
+    assert.equal(normalizeModelId('auto/hy4free'), 'hy4free');
+    assert.equal(normalizeModelId('Pro/deepseek-ai/DeepSeek-R1'), 'deepseek-r1');
+    assert.equal(normalizeModelId('Qwen/Qwen3-32B'), 'qwen3-32b');
+    assert.equal(inferModelFamily('custom', 'auto/hy4free'), 'reasoning');
+    assert.equal(inferModelFamily('custom', 'Pro/deepseek-ai/DeepSeek-R1'), 'deepseek');
+    assert.equal(inferModelFamily('custom', 'Qwen/Qwen3-32B'), 'qwen');
+    assert.equal(inferModelFamily('custom', 'glm-5-plus'), 'glm');
+    assert.equal(inferModelFamily('custom', 'unknown-custom-model'), 'unknown');
+    assert.deepEqual(resolveThinkingDispatch({ providerId: 'custom', model: 'auto/hy4free', thinkingEffort: 'standard' }, 'chat').params, { reasoning_effort: 'low' });
+    assert.deepEqual(resolveThinkingDispatch({ providerId: 'custom', model: 'auto/hy4free', thinkingEffort: 'standard' }, 'judge').params, { reasoning_effort: 'low' });
+    assert.deepEqual(resolveThinkingDispatch({ providerId: 'custom', model: 'Pro/deepseek-ai/DeepSeek-R1', thinkingEffort: 'standard' }, 'chat').params, { reasoning_effort: 'low' });
+    assert.deepEqual(resolveThinkingDispatch({ providerId: 'custom', model: 'Qwen/Qwen3-32B', thinkingEffort: 'standard' }, 'chat').params, { enable_thinking: true, thinking_budget: 4000 });
+    assert.deepEqual(resolveThinkingDispatch({ providerId: 'custom', model: 'glm-5-plus', thinkingEffort: 'standard' }, 'chat').params, { thinking: { type: 'enabled' } });
+    assert.equal(thinkingPlanFor('custom', 'unknown-custom-model').note, 'passthroughOnly');
+  });
+
+  test('custom 模型指纹：extraParamsText 同名字段覆盖自动推断', () => {
+    const d = resolveThinkingDispatch({
+      providerId: 'custom',
+      model: 'auto/hy4free',
+      thinkingEffort: 'standard',
+      extraParamsText: '{"reasoning_effort":"max"}',
+    }, 'chat');
+    assert.deepEqual(d.params, { reasoning_effort: 'max' });
+    assert.deepEqual(d.autoParams, { reasoning_effort: 'low' });
+    assert.deepEqual(d.userParams, { reasoning_effort: 'max' });
+  });
+
+  testAsync('custom 网关 400：自动剥离推断思考参数并重试一次', async () => {
+    clearUnsupportedThinkingModels();
+    const originalFetch = (globalThis as unknown as { fetch: typeof fetch }).fetch;
+    const enc = new TextEncoder();
+    const sse = (obj: unknown) => `data: ${JSON.stringify(obj)}\n\n`;
+    const bodies: any[] = [];
+    let call = 0;
+    (globalThis as any).fetch = async (_url: any, init: any) => {
+      bodies.push(JSON.parse(init.body));
+      call += 1;
+      if (call === 1) return new Response('bad gateway field reasoning_effort', { status: 400 });
+      const stream = new ReadableStream({
+        start(c) {
+          c.enqueue(enc.encode(sse({ choices: [{ delta: { content: '降级成功' } }] })));
+          c.enqueue(enc.encode('data: [DONE]\n\n'));
+          c.close();
+        },
+      });
+      return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+    };
+    try {
+      const r = await streamChat(
+        { providerId: 'custom', apiKey: 'k', baseUrl: 'https://gateway.example/v1', model: 'auto/hy4free', agreed: true },
+        [{ role: 'user', content: 'hi' }],
+        () => {},
+      );
+      assert.equal(call, 2, '400 后必须只重试一次');
+      assert.deepEqual(bodies[0].reasoning_effort, 'low', '首轮必须发推断参数');
+      assert.ok(!('reasoning_effort' in bodies[1]), '重试轮必须剥离自动推断参数');
+      assert.equal(r.text, '降级成功');
+    } finally {
+      (globalThis as any).fetch = originalFetch;
+      clearUnsupportedThinkingModels();
+    }
+  });
+
   // ── 上下文清洗门禁 ─────────────────────────────────────
   test('stripThinkingFromHistory：成对 <think>/<thinking>/<reasoning>（含跨行）全部抹除', () => {
     const src = '前言<think>需要先想一步\n再想一步</think>正文A<thinking>内部</thinking>正文B';

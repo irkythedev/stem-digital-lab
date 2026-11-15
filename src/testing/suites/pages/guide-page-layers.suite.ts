@@ -32,7 +32,7 @@ export function registerGuidePageLayersTests(test: TestFn): void {
     assert.match(guide, /mx-auto w-full max-w-5xl/, '缺少统一的页面容器');
     assert.match(guide, /<figure className="mb-10 rounded-xl border[^"]*p-2[^"]*">/, '视频未升级为 figure 展台');
     assert.match(guide, /relative aspect-video w-full overflow-hidden rounded-lg bg-\[var\(--bg\)\]/, '视频内层 16:9 容器缺失');
-    assert.match(guide, /text-\[var\(--muted\)\] w-full">\{c\.intro\}/, 'header 首段须 w-full 自适应撑满');
+    assert.match(guide, /w-full[^"]*text-\[var\(--muted\)\]">\{c\.intro\}/, 'header 首段须 w-full 自适应撑满');
     assert.doesNotMatch(guide, /max-w-2xl/, '头部/视频不应再各自 max-w-2xl（宽度须与栅格统一）');
   });
 
@@ -88,11 +88,13 @@ export function registerGuidePageLayersTests(test: TestFn): void {
     assert.match(guide, /mr-2 inline-block h-3\.5 w-3\.5 align-\[-0\.125em\]/, '页脚图标须改为行内对齐，随文字基线走');
   });
 
-  test('通栏与行宽：3 处通栏、无子级任意值死限宽', () => {
+  test('通栏与行宽：3 处通栏、仅允许 ch 阅读轨', () => {
     const spans = code.match(/md:col-span-2/g) ?? [];
     assert.equal(spans.length, 3, `操作卡 + AI 卡 + 页脚应恰为 3 处通栏（注释不计），实测 ${spans.length}`);
     const arbitrary = code.match(/max-w-\[[^\]]+\]/g) ?? [];
-    assert.deepEqual(arbitrary, [], `GuidePage 不得再有子级任意值死限宽，实测 ${JSON.stringify(arbitrary)}`);
+    const allowedReadingRails = new Set(['max-w-[68ch]', 'max-w-[72ch]']);
+    const disallowed = arbitrary.filter((value) => !allowedReadingRails.has(value));
+    assert.deepEqual(disallowed, [], `GuidePage 仅允许 ch 阅读轨，不得有其它子级任意值死限宽，实测 ${JSON.stringify(disallowed)}`);
     assert.match(guide, /mx-auto w-full max-w-5xl/, '页面容器须保留 max-w-5xl 统一控宽');
   });
 

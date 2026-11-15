@@ -110,7 +110,7 @@ export default function LabPage() {
     : `Explain the ${lab.name.en} lab: its principle, key steps and what to observe`;
 
   return (
-    <main data-lab-main="true" className={`grow shrink-0 flex flex-col max-sm:min-h-[calc(100dvh-5rem)] px-2 sm:px-6 ${fullCanvasLab ? 'lg:min-h-0 lg:shrink lg:px-0' : ''}`}>
+    <main data-lab-main="true" className={`grow shrink-0 flex flex-col max-sm:min-h-[calc(100dvh-5rem)] px-2 sm:px-6 lg:min-h-[clamp(520px,58dvh,760px)] ${fullCanvasLab ? 'lg:min-h-0 lg:shrink lg:px-0' : ''}`}>
       {/* 数学全画布实验：移动端两行紧凑头部（导航+标题+工具 / 32px 步进条） */}
       {fullCanvasLab && (
         <div data-lab-header="true" className="lg:hidden">

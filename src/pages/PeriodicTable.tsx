@@ -746,7 +746,7 @@ export default function PeriodicTable() {
           />
           <AskQuizButton />
         </div>
-        <p className="mt-2 text-xs serif-font italic text-[var(--muted)]">
+        <p className="mt-2 max-w-[68ch] text-xs serif-font italic text-[var(--muted)]">
           {lang === 'zh'
             ? '元素周期表是学习和研究化学的重要工具。由俄国化学家门捷列夫于 1869 年提出，现行版本由国际纯粹与应用化学联合会（IUPAC）维护，随新元素发现持续更新（最近于 2016 年补全 113–118 号）。点击元素查看信息，点小喇叭听读音。'
             : 'The periodic table is an essential tool for chemistry. Proposed by Dmitri Mendeleev in 1869, the current version is maintained by IUPAC and keeps updating as new elements are discovered (most recently completing 113–118 in 2016). Tap an element for details, tap the speaker to hear its name.'}

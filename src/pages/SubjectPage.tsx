@@ -127,7 +127,7 @@ export default function SubjectPage() {
   ];
 
   return (
-    <main className="grow shrink-0 flex flex-col px-2 sm:px-6">
+    <main className="grow shrink-0 flex flex-col px-2 sm:px-6 lg:justify-center lg:py-[clamp(2rem,5vh,5rem)]">
       <BackLink to="/">{t.backHome}</BackLink>
 
       <div className="mt-3"><QuickLookupBar /></div>

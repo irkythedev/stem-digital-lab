@@ -74,8 +74,8 @@ export default function MathCanvasStage({
       </header>
 
       <section className={variant === 'sheet'
-        ? 'relative flex-1 min-h-0 w-full overflow-hidden bg-[var(--card-bg)]'
-        : 'relative w-full lg:mx-auto lg:h-[calc(100vh-157px)] xl:h-[calc(100vh-116px)] lg:min-h-[560px] lg:max-h-[800px] lg:max-w-[1400px] lg:overflow-hidden lg:rounded-xl lg:border lg:border-[var(--border)] lg:bg-[var(--card-bg)]'}>
+        ? 'relative flex-1 min-h-0 max-h-[960px] w-full overflow-hidden bg-[var(--card-bg)] lg:mx-auto'
+        : 'relative w-full lg:mx-auto lg:h-[clamp(520px,calc(100dvh-157px),960px)] xl:h-[clamp(520px,calc(100dvh-116px),960px)] lg:min-h-[560px] lg:max-h-[960px] lg:max-w-[1400px] lg:overflow-hidden lg:rounded-xl lg:border lg:border-[var(--border)] lg:bg-[var(--card-bg)]'}>
         {children}
       </section>
     </>

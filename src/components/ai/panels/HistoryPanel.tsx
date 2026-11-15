@@ -10,15 +10,16 @@
  * memo 导出：state 由父级按值 memo、actions 走 useStable（身份恒定）→ 父组件无关的 setState 不再触发本面板重渲。
  */
 
-import { memo, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { memo, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { relativeTime, type AiHistoryEntry } from '../../../lib/ai-history';
+import { DEFAULT_EXPORT_FILTERS, filterHistoryForExport, formatHistoryJson, formatHistoryMarkdown, formatHistoryPrintHtml, type HistoryExportFilters } from '../../../lib/history-export';
 import { type PaperBlankLevel, type PaperSortMode } from '../../../lib/quiz-paper';
 import type { QuizHistoryEntry } from '../../../lib/quiz-history';
 import type { QuizOverview } from '../../../lib/quiz-summary';
 import AnswerRich, { InlineAnswer } from '../AnswerRich';
 import { Mark } from './panel-shared';
 import QuizPaperPrint from '../QuizPaperPrint';
-import { ShieldCheck, ChevronDown, History, ArrowLeft, Check, CircleX, Copy, Trash2, Printer, Eye, Sparkles, GraduationCap } from 'lucide-react';
+import { ShieldCheck, ChevronDown, History, ArrowLeft, Check, CircleX, Copy, Trash2, Printer, Eye, Sparkles, GraduationCap, Download } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useEscapeKey } from '../../../lib/use-escape-key';
 import { useFocusReturn } from '../../../lib/use-focus-return';
@@ -127,10 +128,47 @@ function HistoryPanelInner({ lang, state, actions, refs }: HistoryPanelProps) {
   // 不注册的话按键会落到 AiAssistant 的处理器上，把历史视图踢回聊天，弹窗反而留着。
   useEscapeKey(() => setPaperOpen(false), paperOpen);
   useFocusReturn(paperOpen);
-  // 用量条按「剩余空间」三档配色，全部走主题变量（--success/--warn/--error 均有明/暗两套取值，自动适配主题）：
-  //   剩余充足(<60% 占用) = 绿；接近上限(60%~85%) = 琥珀；即将覆盖(>=85%) = 红。
+  // 保留原有「条数 / 总上限」三档颜色逻辑：充足=success、接近=warn、即将覆盖=error。
   const usageBarColor = (r: number) => (r >= 0.85 ? 'var(--error)' : r >= 0.6 ? 'var(--warn)' : r > 0 ? 'var(--success)' : 'var(--border)');
   const usageTextClass = (r: number) => (r >= 0.85 ? 'text-[var(--error)] font-medium' : r >= 0.6 ? 'text-[var(--warn)] font-medium' : r > 0 ? 'text-[var(--success)]' : '');
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFilters, setExportFilters] = useState<HistoryExportFilters>(() => ({
+    ...DEFAULT_EXPORT_FILTERS,
+    category: historyTab === 'quiz' ? 'wrong' : 'qa',
+  }));
+  const [exportHideAnswers, setExportHideAnswers] = useState(false);
+  const exportMatches = useMemo(
+    () => filterHistoryForExport(persistHistory ?? [], quizHistoryData ?? [], exportFilters),
+    [persistHistory, quizHistoryData, exportFilters],
+  );
+  const toggleExport = () => {
+    if (exportOpen) {
+      setExportOpen(false);
+      return;
+    }
+    setExportFilters((f) => ({ ...f, category: historyTab === 'quiz' ? 'wrong' : 'qa' }));
+    setExportOpen(true);
+  };
+  const downloadExport = (name: string, content: string, type: string) => {
+    if (typeof document === 'undefined') return;
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const printExport = () => {
+    if (typeof window === 'undefined') return;
+    const w = window.open('', '_blank', 'noopener,noreferrer');
+    if (!w) return;
+    w.document.write(formatHistoryPrintHtml(exportMatches, { hideAnswers: exportHideAnswers, lang }));
+    w.document.close();
+    w.focus();
+    w.print();
+  };
+  useEscapeKey(() => setExportOpen(false), exportOpen);
   return (
     <>
 <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
@@ -315,8 +353,8 @@ function HistoryPanelInner({ lang, state, actions, refs }: HistoryPanelProps) {
           <div className="shrink-0 px-4 py-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2">
             <span className="text-[0.625rem] text-[var(--muted)] mono-font shrink-0">
               {lang === 'zh'
-                ? (hasFilter ? `筛选出 ${filteredHistory.length} 条 / 共 ${persistHistory.length} 条` : `共 ${persistHistory.length} 条 · 自动保留最近 ${storageLimit} 条`)
-                : (hasFilter ? `${filteredHistory.length} of ${persistHistory.length} items` : `${persistHistory.length} items · keeps latest ${storageLimit}`)}
+                ? (hasFilter ? `筛选出 ${filteredHistory.length} 条 / 共 ${persistHistory.length} 条` : `共 ${persistHistory.length} 条`)
+                : (hasFilter ? `${filteredHistory.length} of ${persistHistory.length} items` : `${persistHistory.length} items`)}
             </span>
             {/* 翻页：一页 8 条 */}
             {histPageCount > 1 && (
@@ -896,7 +934,7 @@ function HistoryPanelInner({ lang, state, actions, refs }: HistoryPanelProps) {
             {/* 清空记录（二次确认） */}
             <div className="shrink-0 px-4 py-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2">
               <span className="text-[0.625rem] text-[var(--muted)] mono-font shrink-0">
-                {lang === 'zh' ? `共 ${quizStatsData.total} 条 · 自动保留最近 ${storageLimit} 条` : `${quizStatsData.total} items · keeps latest ${storageLimit}`}
+                {lang === 'zh' ? `共 ${quizStatsData.total} 条` : `${quizStatsData.total} items`}
               </span>
               {/* 翻页：一页 8 条 */}
               {quizPageCount > 1 && (
@@ -931,7 +969,7 @@ function HistoryPanelInner({ lang, state, actions, refs }: HistoryPanelProps) {
             </div>
           </div>
           )}
-          {/* 底部状态栏：存储用量 + 保留上限（紧凑；不换算百分比，≥85% 时数字与微型条转琥珀色提示） */}
+          {/* 底部状态栏：存储用量 + 保留上限（紧凑；纸墨单色，接近上限时仅加深墨色） */}
           <div className="shrink-0 px-4 py-1.5 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[0.625rem] mono-font text-[var(--muted)] tabular-nums">
             <span className="flex items-center gap-1.5 min-w-0 flex-wrap" title={lang === 'zh' ? '本机浏览器 localStorage 占用' : 'localStorage usage in this browser'}>
               <span className={usageTextClass(storageUsage.historyRatio)}>{lang === 'zh' ? `问答 ${storageUsage.historyCount}/${storageUsage.limit}` : `Q&A ${storageUsage.historyCount}/${storageUsage.limit}`}</span>
@@ -940,19 +978,29 @@ function HistoryPanelInner({ lang, state, actions, refs }: HistoryPanelProps) {
               <span aria-hidden="true" className="inline-block w-14 h-1.5 rounded-full bg-[var(--border)]/40 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.round((storageUsage.quizRatio || 0) * 100))}%`, backgroundColor: usageBarColor(storageUsage.quizRatio) }} /></span>
               <span>{lang === 'zh' ? `（约 ${storageUsage.totalText}）` : `(≈ ${storageUsage.totalText})`}</span>
             </span>
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1.5">
               <span>{lang === 'zh' ? '保留上限' : 'Keep'}</span>
-              {storageLimitOptions.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => applyStorageLimit(n)}
-                  aria-pressed={storageLimit === n}
-                  className={`tap-ai-mini tap-area inline-flex items-center justify-center whitespace-nowrap rounded-full border px-2 leading-none text-[0.625rem] mono-font tabular-nums transition-colors ${storageLimit === n ? 'border-[var(--fg)]/30 bg-[var(--accent-light)] text-[var(--fg)] font-bold' : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--fg)]'}`}
-                >
-                  {n}{lang === 'zh' ? ' 条' : ''}
-                </button>
-              ))}
+              <span className="inline-flex items-center rounded border border-[var(--border)] bg-[var(--panel-bg)] divide-x divide-[var(--border)] overflow-hidden h-6">
+                {storageLimitOptions.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => applyStorageLimit(n)}
+                    aria-pressed={storageLimit === n}
+                    className={`px-2 h-full font-mono text-[11px] leading-none transition-colors ${storageLimit === n ? 'bg-[var(--fg)] text-[var(--bg)] font-semibold' : 'text-[var(--muted)] hover:text-[var(--fg)] hover:bg-[var(--fg)]/5'}`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </span>
+              <button
+                type="button"
+                onClick={toggleExport}
+                className="tap-ai-text inline-flex items-center gap-1 px-1.5 h-6 text-[0.6875rem] mono-font text-[var(--muted)] hover:text-[var(--fg)] transition-colors"
+              >
+                <Download className="w-3 h-3" aria-hidden="true" />
+                {lang === 'zh' ? '导出' : 'Export'}
+              </button>
             </span>
             {pendingStorageLimit != null && (
               <span className="w-full flex flex-wrap items-center gap-2 rounded border border-[var(--warn)]/40 bg-[var(--accent-light)]/70 px-2 py-1 leading-snug text-[var(--warn)]">
@@ -962,6 +1010,82 @@ function HistoryPanelInner({ lang, state, actions, refs }: HistoryPanelProps) {
               </span>
             )}
           </div>
+          {/* 导出配置：紧凑内联条，筛选口径与三种导出动作共用同一份记录 */}
+          {exportOpen && (
+            <div className="shrink-0 px-4 py-2 border-t border-[var(--border)] bg-[var(--panel-bg)]/20 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[0.625rem] mono-font text-[var(--muted)]">
+                <span className="font-semibold text-[var(--fg)]">{lang === 'zh' ? '导出筛选' : 'Export filter'}</span>
+                <span className="ml-auto text-[var(--fg)]">{lang === 'zh' ? `匹配 ${exportMatches.length} 条` : `${exportMatches.length} matched`}</span>
+                <button type="button" onClick={() => setExportOpen(false)} className="text-[0.625rem] text-[var(--muted)] hover:text-[var(--fg)]">{lang === 'zh' ? '收起' : 'Collapse'}</button>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.625rem] mono-font">
+                <span className="flex items-center gap-1">
+                  <span>{lang === 'zh' ? '分类' : 'Category'}</span>
+                  {([
+                    ['all', lang === 'zh' ? '全部' : 'All'],
+                    ['wrong', lang === 'zh' ? '仅错题' : 'Wrong'],
+                    ['qa', lang === 'zh' ? '仅问答' : 'Q&A'],
+                  ] as const).map(([id, label]) => (
+                    <button key={id} type="button" onClick={() => setExportFilters((f) => ({ ...f, category: id }))}
+                      className={`tap-ai-mini tap-area px-1.5 h-6 border transition-colors ${exportFilters.category === id ? 'border-[var(--fg)] text-[var(--fg)]' : 'border-transparent text-[var(--muted)] hover:border-[var(--border)] hover:text-[var(--fg)]'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </span>
+                <span className="flex items-center gap-1">
+                  <span>{lang === 'zh' ? '学科' : 'Subject'}</span>
+                  {([
+                    ['all', lang === 'zh' ? '全部' : 'All'],
+                    ['math', lang === 'zh' ? '数学' : 'Math'],
+                    ['physics', lang === 'zh' ? '物理' : 'Physics'],
+                    ['chemistry', lang === 'zh' ? '化学' : 'Chemistry'],
+                  ] as const).map(([id, label]) => (
+                    <button key={id} type="button" onClick={() => setExportFilters((f) => ({ ...f, subject: id }))}
+                      className={`tap-ai-mini tap-area px-1.5 h-6 border transition-colors ${exportFilters.subject === id ? 'border-[var(--fg)] text-[var(--fg)]' : 'border-transparent text-[var(--muted)] hover:border-[var(--border)] hover:text-[var(--fg)]'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </span>
+                <span className={`flex items-center gap-1 ${exportFilters.category === 'qa' ? 'opacity-45' : ''}`}>
+                  <span>{lang === 'zh' ? '题型' : 'Type'}</span>
+                  {([
+                    ['all', lang === 'zh' ? '全部' : 'All'],
+                    ['choice', lang === 'zh' ? '单选' : 'Choice'],
+                    ['fill', lang === 'zh' ? '填空' : 'Fill'],
+                  ] as const).map(([id, label]) => (
+                    <button key={id} type="button" disabled={exportFilters.category === 'qa'} onClick={() => setExportFilters((f) => ({ ...f, qtype: id }))}
+                      className={`tap-ai-mini tap-area px-1.5 h-6 border transition-colors ${exportFilters.qtype === id ? 'border-[var(--fg)] text-[var(--fg)]' : 'border-transparent text-[var(--muted)] hover:border-[var(--border)] hover:text-[var(--fg)]'} disabled:cursor-not-allowed`}>
+                      {label}
+                    </button>
+                  ))}
+                </span>
+                <span className="flex items-center gap-1">
+                  <span>{lang === 'zh' ? '时间' : 'Time'}</span>
+                  {([
+                    ['all', lang === 'zh' ? '全部' : 'All'],
+                    ['7d', lang === 'zh' ? '近 7 天' : '7d'],
+                    ['30d', lang === 'zh' ? '近 30 天' : '30d'],
+                  ] as const).map(([id, label]) => (
+                    <button key={id} type="button" onClick={() => setExportFilters((f) => ({ ...f, range: id }))}
+                      className={`tap-ai-mini tap-area px-1.5 h-6 border transition-colors ${exportFilters.range === id ? 'border-[var(--fg)] text-[var(--fg)]' : 'border-transparent text-[var(--muted)] hover:border-[var(--border)] hover:text-[var(--fg)]'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[0.625rem] mono-font">
+                <label className="inline-flex items-center gap-1.5 text-[var(--muted)]">
+                  <input type="checkbox" checked={exportHideAnswers} onChange={(e) => setExportHideAnswers(e.target.checked)} className="accent-[var(--fg)]" />
+                  {lang === 'zh' ? '打印时隐藏答案与解析（重做练习模式）' : 'Hide answers for print (redo mode)'}
+                </label>
+                <span className="ml-auto inline-flex items-center gap-1.5">
+                  <button type="button" disabled={exportMatches.length === 0} onClick={() => downloadExport('study-notes.md', formatHistoryMarkdown(exportMatches, lang), 'text/markdown;charset=utf-8')} className="tap-ai-mini tap-area px-2 h-6 border border-[var(--border)] text-[var(--fg)] hover:border-[var(--fg)] disabled:opacity-40 disabled:cursor-not-allowed">{lang === 'zh' ? 'Markdown (.md)' : 'Markdown (.md)'}</button>
+                  <button type="button" disabled={exportMatches.length === 0} onClick={printExport} className="tap-ai-mini tap-area px-2 h-6 border border-[var(--border)] text-[var(--fg)] hover:border-[var(--fg)] disabled:opacity-40 disabled:cursor-not-allowed">{lang === 'zh' ? 'PDF (.pdf) / 打印' : 'PDF (.pdf) / Print'}</button>
+                  <button type="button" disabled={exportMatches.length === 0} onClick={() => downloadExport('study-notes.json', formatHistoryJson(exportMatches), 'application/json;charset=utf-8')} className="tap-ai-mini tap-area px-2 h-6 border border-[var(--border)] text-[var(--fg)] hover:border-[var(--fg)] disabled:opacity-40 disabled:cursor-not-allowed">{lang === 'zh' ? 'JSON (.json)' : 'JSON (.json)'}</button>
+                </span>
+              </div>
+            </div>
+          )}
           {/* 返回对话：子视图无左上角箭头后，返回由本栏左侧承担（与设置页同一形态） */}
           <div className="shrink-0 px-4 py-2.5 border-t border-[var(--border)] flex items-center">
             <button type="button" onClick={() => setView('chat')} className="tap-primary tap-ai-primary rounded-md px-3 py-1.5 text-xs mono-font border border-transparent text-[var(--muted)] transition-colors hover:bg-[var(--accent-light)] hover:text-[var(--fg)]">

@@ -18,6 +18,22 @@ export interface ChangelogEntry {
 /** 新版本记录在前。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.52.0',
+    date: '2026-11',
+    zh: [
+      '[新增] AI 历史与错题支持按分类、学科、题型和时间范围筛选并导出',
+      '[新增] 化学式练习页新增「考考你」入口，可按当前练习分类让 AI 出题',
+      '[优化] AI 助手对更多自定义模型的思考参数识别更完整，异常响应可自动降级',
+      '[优化] AI 面板、阅读区域与页面留白布局优化，长内容阅读更舒适',
+    ],
+    en: [
+      '[Added] AI history and wrong-answer records can be filtered by category, subject, question type and time range, then exported',
+      '[Added] A “Quiz” entry on the chemical formulas practice page can generate AI questions for the current practice category',
+      '[Improved] Better thinking-parameter detection for custom models, with automatic fallback on certain service errors',
+      '[Improved] AI panel, reading area, and page spacing refined for long-form reading',
+    ],
+  },
+  {
     version: '0.51.0',
     date: '2026-11',
     zh: [

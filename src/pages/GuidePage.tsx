@@ -173,7 +173,7 @@ export default function GuidePage() {
       <BackLink to="/">{c.backHome}</BackLink>
       <div className="mb-8">
         <h1 className="t-h1 font-bold serif-font text-[var(--fg)] mb-4">{c.title}</h1>
-        <p className="text-sm serif-font leading-relaxed text-[var(--muted)] w-full">{c.intro}</p>
+        <p className="w-full max-w-[68ch] text-sm serif-font leading-relaxed text-[var(--muted)]">{c.intro}</p>
       </div>
 
       {/* 项目介绍视频：先看总览再读细节；preload="none" 不拖慢首屏 */}
@@ -277,7 +277,7 @@ export default function GuidePage() {
           {/* 下半部：免责声明压成卡底紧凑小字区，顶部分隔线收束；4 条合规信息逐字保留。 */}
           <div className="mt-5 border-t border-[var(--border)] pt-3">
             <p className="text-xs font-bold mono-font text-[var(--fg)] mb-2">{c.termsTitle}</p>
-            <ul className="space-y-1.5">
+            <ul className="max-w-[72ch] space-y-1.5">
               {c.terms.map((t) => (
                 <li key={t.title} className="text-xs leading-snug text-[var(--muted)] serif-font">
                   <strong className="font-semibold text-[var(--fg)]">{t.title}{lang === 'zh' ? '：' : ': '}</strong>{t.body}

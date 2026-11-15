@@ -89,7 +89,8 @@ export function registerAiThinkingTiersTests(test: TestFn, testAsync: TestFn): v
   test('自定义端点与未收录模型一律不下发思考字段（不猜参数名，防 400）', () => {
     assert.deepEqual(thinkingPlanFor('custom', 'anything').available, []);
     assert.equal(thinkingPlanFor('custom', 'anything').note, 'passthroughOnly');
-    assert.deepEqual(P('custom', 'deepseek-chat', 'deep'), {}, '自定义端点是透传，不套用能力表');
+    assert.deepEqual(P('custom', 'deepseek-chat', 'deep'), { reasoning_effort: 'high' }, 'custom 端点命中 DeepSeek 指纹应复用能力表');
+    assert.deepEqual(P('custom', 'unknown-custom-model', 'deep'), {}, 'custom 无法识别的模型才保持透传');
     assert.deepEqual(P('deepseek', 'some-unknown-model', 'deep'), {});
     assert.equal(thinkingPlanFor('deepseek', 'some-unknown-model').note, 'unverified');
     assert.deepEqual(thinkingPlanFor('deepseek', '').available, []);

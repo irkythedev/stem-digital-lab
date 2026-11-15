@@ -13,7 +13,7 @@
  * - 自动注入当前页面知识（AiContext）到系统提示词，避免 AI 自由发挥；
  * - 免责声明常驻：AI 生成内容仅供参考，请以教材和老师讲解为准。
  */
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type ComponentType } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowDown, Check, ChevronDown, ChevronUp, ChevronsDown, CircleX, Copy, GraduationCap, History, Lightbulb, Minus, Pause, Play, RotateCcw, Settings, ShieldCheck, Sparkles, Square, TriangleAlert, Volume2, X, WifiOff, RotateCw } from 'lucide-react';
 import { ThinkingOrb } from 'thinking-orbs';
@@ -179,6 +179,18 @@ function parseRecQuestions(text: string): { body: string; recs: string[] } {
   return { body: text.slice(0, idx).trim(), recs };
 }
 
+interface InternalChatComposerProps {
+  lang: 'zh' | 'en';
+  busy: boolean;
+  onSend: (text: string, includeContext: boolean) => Promise<void> | void;
+  onStop: () => void;
+}
+
+const internalChatMods = import.meta.glob('../../internal/ai/InternalChatComposer.tsx', { eager: true });
+const InternalChatComposer = (internalChatMods['../../internal/ai/InternalChatComposer.tsx'] as {
+  default?: ComponentType<InternalChatComposerProps>;
+} | undefined)?.default;
+const INTERNAL_CHAT_DISABLED = Boolean((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_DISABLE_INTERNAL_CHAT === '1');
 
 export default function AiAssistant() {
   const { lang, t, isOffline } = useApp();
@@ -219,7 +231,8 @@ export default function AiAssistant() {
     actToastTimer.current = window.setTimeout(() => setActToast(null), 2600);
   };
   // 用量统计（估算）：会话累计 token 数 + 最近一轮输出速度（对话完成时更新，视觉低调）
-  const [usage, setUsage] = useState<{ tokens: number; speed: number } | null>(null);
+  type UsageStats = { tokens: number; speed: number; current?: number; prompt?: number; reasoning?: number; content?: number; source?: 'server' | 'estimate' };
+  const [usage, setUsage] = useState<UsageStats | null>(null);
   // 跨会话累计 token 用量（按模型 × 日期分桶，localStorage 持久化；设置页展示）
   const [tokenUsage, setTokenUsage] = useState<TokenUsageData>(() => loadTokenUsage());
   const refreshTokenUsage = () => setTokenUsage(loadTokenUsage());
@@ -774,6 +787,21 @@ export default function AiAssistant() {
    * 故只在思考增量到达时置 true，正文首包 / 请求收尾时置 false。
    */
   const [reasoningStreaming, setReasoningStreaming] = useState(false);
+  const [reasoningElapsed, setReasoningElapsed] = useState(0);
+  const reasoningStartedAtRef = useRef(0);
+  // 慢思考计时：仅用于显示温和提示，不截断请求。
+  useEffect(() => {
+    if (!reasoningStreaming) {
+      reasoningStartedAtRef.current = 0;
+      setReasoningElapsed(0);
+      return;
+    }
+    if (!reasoningStartedAtRef.current) reasoningStartedAtRef.current = Date.now();
+    const id = window.setInterval(() => {
+      setReasoningElapsed(Math.floor((Date.now() - reasoningStartedAtRef.current) / 1000));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [reasoningStreaming]);
   /** 思考草稿折叠区：默认折叠，标题写明它可能直接写出结论（与「探究型不给结论」的口径并存） */
   const renderReasoning = (text: string, sec: number, id: string) => {
     const chars = text.length;
@@ -819,6 +847,11 @@ export default function AiAssistant() {
               ? `Thinking (first token in ≈${sec}s · ${chars} chars): AI draft — it may state the answer outright, or be wrong`
               : `Thinking (in progress · ${chars} chars): AI draft — it may state the answer outright, or be wrong`)}
         </button>
+        {id === 'live' && thinking && (chars > 2500 || reasoningElapsed >= 20) && (
+          <p className="px-2.5 pb-1 text-[0.625rem] mono-font text-[var(--muted)]">
+            {lang === 'zh' ? '思考较深入，可随时点击停止' : 'Thinking deeply — you can stop anytime'}
+          </p>
+        )}
         {open && (
           showReasoning ? (
             <div className="whitespace-pre-wrap px-2.5 pb-2 pt-1 text-xs leading-relaxed text-[var(--muted)] font-mono border-t border-[var(--border)]">
@@ -847,6 +880,7 @@ export default function AiAssistant() {
   };
   const [reasoningSec, setReasoningSec] = useState(0);
   const [recs, setRecs] = useState<string[]>([]);
+  const [recsExpanded, setRecsExpanded] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [currentQuestion, setCurrentQuestion] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1531,6 +1565,7 @@ export default function AiAssistant() {
       labId,
       // 子模式（circle 的定理切换、construction 的关卡）：让探究目标只封当前模式
       labSubmodeOf(labId, state),
+      config?.thinkingEffort,
     );
   };
 
@@ -1545,6 +1580,8 @@ export default function AiAssistant() {
     task: ThinkingTask = 'chat',
     /** 重试/恢复同一快照时绕过发问冷却（快速失败后立即重试不应被 3s 闸挡成无反应） */
     skipCooldown = false,
+    /** 内网自由输入可关闭页面上下文注入；公开路径保持默认 true */
+    includeContext = true,
   ) => {
     expandFromCapsule(); // 有提问就把胶囊展开，否则学生看不到回答
     const q = text.trim();
@@ -1579,7 +1616,7 @@ export default function AiAssistant() {
     setBusy(true);
     const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = pinned
       ? pinned.map((m) => ({ ...m }))
-      : [{ role: 'system', content: systemPromptForPage() }];
+      : [{ role: 'system', content: includeContext ? systemPromptForPage() : buildSystemPrompt(lang, undefined, undefined) }];
     if (!pinned && followUp && lastExchange.current) {
       messages.push({ role: 'user', content: lastExchange.current.user });
       // 中断过的回答在本地带 [已停止]/[stopped] 标记：发给模型前必须剥掉，
@@ -1601,6 +1638,10 @@ export default function AiAssistant() {
     let received = 0;
     let accLen = 0;   // 已收正文 + 思考的字符总数（增量累计，替代每 chunk 重扫全文）
     let accCjk = 0;   // 其中的 CJK / 全角字符数
+    let contentLen = 0; // 正文增量字符数（用于底栏拆解）
+    let contentCjk = 0;
+    let reasoningLen = 0; // 思考增量字符数
+    let reasoningCjk = 0;
     let accText = ''; // 已收正文（不含思考段）：中断时用它保全局部回答
     let firstContentAt = 0; // 首个正文 token 的时刻（用来算「思考了几秒」并自动折叠）
     let reasoningText = ''; // 本轮思考原文：仅会话内存，不落盘
@@ -1624,11 +1665,21 @@ export default function AiAssistant() {
           received += delta.length;
           accLen += delta.length;
           accCjk += countCjk(delta);
+          contentLen += delta.length;
+          contentCjk += countCjk(delta);
           const elapsedSec = Math.max(0.1, (performance.now() - t0) / 1000);
           // 增量计数与 estimateTokens(全文) 完全等价，但每 chunk 只扫新增片段（旧实现 O(n²)）
-          const outTokens = Math.round(accCjk + (accLen - accCjk) / 4);
+          const contentTokens = Math.round(contentCjk + (contentLen - contentCjk) / 4);
+          const reasoningTokens = Math.round(reasoningCjk + (reasoningLen - reasoningCjk) / 4);
+          const outTokens = contentTokens + reasoningTokens;
+          const currentTokens = promptTokens + outTokens;
           setUsage({
-            tokens: baseTokens + promptTokens + outTokens,
+            tokens: baseTokens + currentTokens,
+            current: currentTokens,
+            prompt: promptTokens,
+            reasoning: reasoningTokens,
+            content: contentTokens,
+            source: 'estimate',
             speed: Math.round(outTokens / elapsedSec),
           });
         },
@@ -1639,6 +1690,8 @@ export default function AiAssistant() {
           received += r.length;
           accLen += r.length;
           accCjk += countCjk(r);
+          reasoningLen += r.length;
+          reasoningCjk += countCjk(r);
           reasoningText += r;
           reasoningCharsLocal += [...r].length;
           setReasoning((x) => x + r);
@@ -1660,9 +1713,24 @@ export default function AiAssistant() {
       // 空回答绝不能当成功写进历史 / localStorage，否则学生只看到一个空白框、连重试都没有。
       if (outcome === 'empty') throw new EmptyAnswerError(res.finishReason);
       // 跨会话累计 token（本次请求 = prompt + 实际输出 + 思考增量：想得多花得多，口径与本轮显示一致）
+      const contentTokens = Math.round(contentCjk + (contentLen - contentCjk) / 4);
+      const reasoningTokens = Math.round(reasoningCjk + (reasoningLen - reasoningCjk) / 4);
+      const estimatedCurrent = promptTokens * attempts + contentTokens + reasoningTokens;
+      const serverTotal = res.usage?.totalTokens;
+      const currentTokens = typeof serverTotal === 'number' && serverTotal > 0 ? serverTotal : estimatedCurrent;
+      setUsage({
+        tokens: baseTokens + currentTokens,
+        current: currentTokens,
+        prompt: promptTokens * attempts,
+        reasoning: reasoningTokens,
+        content: contentTokens,
+        source: typeof serverTotal === 'number' && serverTotal > 0 ? 'server' : 'estimate',
+        speed: usage?.speed ?? 0,
+      });
       addTokenUsage(config?.model, promptTokens * attempts + Math.round(accCjk + (accLen - accCjk) / 4));
       refreshTokenUsage();
       const { body: rawBody, recs: parsedRecs } = parseRecQuestions(full);
+      setRecsExpanded(false);
       // 没写完的正文必须标注，并把「继续生成」入口交给学生（半句话看着像结论才是真问题）
       // 上下文清洗门禁：入历史 / 落盘 / 回灌前，抹掉任何残留思考标签与草稿（防 context leak）
       const body = stripThinkingFromHistory(outcome === 'ok' ? rawBody : markTruncated(rawBody, lang, outcome === 'cut' ? 'cut' : 'limit'));
@@ -1985,7 +2053,7 @@ export default function AiAssistant() {
               // 62dvh 保底只服务「对话视图」（防空会话塌到 221px）；用户拖过高度时同样让位。
               // 设置/条款/学习记录是表单视图：一律随内容紧凑包裹，否则高视口下会在吸底栏下方留大片死区
               //（1440 视口实测 184px；阈值 ≈ 62dvh 超过内容高 ≈ 视口 1145px）。
-              : `${SHELL_SKIN} w-[calc(100vw-2rem)] max-h-[calc(100dvh-4.5rem)]${view === 'chat' && height === 0 ? ' min-h-[min(62dvh,calc(100dvh-4.5rem))]' : ''}`
+              : `${SHELL_SKIN} w-[calc(100vw-2rem)] max-w-[min(1080px,calc(100vw-2rem))] max-h-[calc(100dvh-4.5rem)]${view === 'chat' && height === 0 ? ' min-h-[min(62dvh,calc(100dvh-4.5rem))]' : ''}`
         }`}
         style={{
           ...(!isMobile
@@ -2460,35 +2528,42 @@ export default function AiAssistant() {
                 )}
                 {/* AI 推荐的追问（由 prompt 约束生成，内容可控；可翻页换一批） */}
                 {!busy && recs.length > 0 && (
-                  /* 追问区：宽度与上方回答正文框同口径（max-w-[95%]），左右边界对齐，不再向右撑满越界 */
-                  <div className="pt-1.5 max-w-[95%]">
-                    {/* 头部栏：左标题 + 右「换一批」同行两端对齐；原先「换一批」独占底部一行，白费一行高度 */}
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                  /* 追问区：默认只露 1 条，单条最多 2 行；需要时再展开，避免吃掉正文阅读高度 */
+                  <div className="pt-1 max-w-[95%]">
+                    <div className="mb-1 flex items-center justify-between gap-2">
                       <p className="text-xs font-medium text-[var(--muted)]">
                         {lang === 'zh' ? '可以继续了解' : 'Follow-up questions'}
                       </p>
-                      {/* 换一批：每次请求 AI 重新生成 3 个不同追问（方案二，费 token 换质量） */}
-                      <button
-                        type="button"
-                        onClick={() => void refreshRecs()}
-                        disabled={refreshingRecs || cooldownActive}
-                        className="shrink-0 inline-flex items-center gap-1 rounded px-1.5 py-1 text-[0.625rem] mono-font text-[var(--muted)] hover:text-[var(--fg)] hover:bg-[var(--accent-light)] disabled:opacity-50 transition-colors tap-area"
-                      >
-                        <RotateCw className="h-3 w-3" aria-hidden="true" />
-                        {refreshingRecs ? (lang === 'zh' ? '获取中…' : 'Loading…') : (lang === 'zh' ? '换一批' : 'More')}
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setRecsExpanded((v) => !v)}
+                          aria-expanded={recsExpanded}
+                          className="shrink-0 rounded px-1.5 py-1 text-[0.625rem] mono-font text-[var(--muted)] hover:text-[var(--fg)] hover:bg-[var(--accent-light)] transition-colors tap-area"
+                        >
+                          {recsExpanded ? (lang === 'zh' ? '收起' : 'Collapse') : (lang === 'zh' ? `展开 ${recs.length}` : `Show ${recs.length}`)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void refreshRecs()}
+                          disabled={refreshingRecs || cooldownActive}
+                          className="shrink-0 inline-flex items-center gap-1 rounded px-1.5 py-1 text-[0.625rem] mono-font text-[var(--muted)] hover:text-[var(--fg)] hover:bg-[var(--accent-light)] disabled:opacity-50 transition-colors tap-area"
+                        >
+                          <RotateCw className="h-3 w-3" aria-hidden="true" />
+                          {refreshingRecs ? (lang === 'zh' ? '获取中…' : 'Loading…') : (lang === 'zh' ? '换一批' : 'More')}
+                        </button>
+                      </div>
                     </div>
-                    {/* 追问条目：细描边交互卡片（与全站组件同族），右侧箭头明示可点击 */}
-                    <div className="flex flex-col gap-1.5">
-                      {recs.slice(0, 3).map((q, i) => (
+                    <div className="flex flex-col gap-1">
+                      {(recsExpanded ? recs.slice(0, 3) : recs.slice(0, 1)).map((q, i) => (
                         <button
                           key={i}
                           type="button"
                           onClick={() => askRecommended(q)}
                           disabled={cooldownActive}
-                          className="group flex w-full items-center justify-between gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--card-bg)] px-3 py-2 text-left text-xs leading-snug text-[var(--fg)] transition-colors hover:border-[var(--fg)] hover:bg-[var(--accent-light)] disabled:opacity-40 disabled:cursor-not-allowed tap-area"
+                          className="group flex w-full items-center justify-between gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--card-bg)] px-3 py-1.5 text-left text-xs leading-snug text-[var(--fg)] transition-colors hover:border-[var(--fg)] hover:bg-[var(--accent-light)] disabled:opacity-40 disabled:cursor-not-allowed tap-area"
                         >
-                          <span className="min-w-0"><InlineAnswer text={prettyScripts(q)} /></span>
+                          <span className="block min-w-0 line-clamp-2"><InlineAnswer text={prettyScripts(q)} /></span>
                           <span aria-hidden="true" className="shrink-0 mono-font text-xs text-[var(--muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--fg)]">→</span>
                         </button>
                       ))}
@@ -2529,6 +2604,15 @@ export default function AiAssistant() {
               </div>
             )}
           </div>
+          {/* 内网专属自由输入：公网镜像无该文件时 glob 为空，静默不渲染 */}
+          {InternalChatComposer && !INTERNAL_CHAT_DISABLED && (
+            <InternalChatComposer
+              lang={lang}
+              busy={busy}
+              onSend={(text, includeContext) => sendQuestion(text, false, undefined, 'chat', false, includeContext)}
+              onStop={() => { abortRef.current?.abort(); setBusy(false); }}
+            />
+          )}
           {/* 考考你：AI 基于当前页面知识点出单选题（仅在实验/工具/科目等知识点页面显示） */}
           {!busy && config && pageSubject(location.pathname, lang) && (
             <div className="shrink-0 px-3 py-1.5 border-t border-[var(--border)]">
@@ -2557,12 +2641,16 @@ export default function AiAssistant() {
                 )}
               </p>
               {/* 当前模型名（电压表蓝区分，加粗）+ 用量统计（数值加大，流式中 token 滚动增长） */}
-              <p className="shrink-0 flex items-center gap-2 mono-font tabular-nums whitespace-nowrap">
-                {config?.model && <span className="text-[0.625rem] text-[var(--tech-blue)] font-semibold">{config.model}</span>}
+              <p
+                className="shrink-0 flex items-center gap-2 mono-font tabular-nums whitespace-nowrap text-[11px] text-[var(--muted)]"
+                title={usage ? `${lang === 'zh' ? '本轮输入' : 'Input'}: ~${(usage.prompt ?? 0).toLocaleString()} | ${lang === 'zh' ? '思考' : 'Reasoning'}: ~${(usage.reasoning ?? 0).toLocaleString()} | ${lang === 'zh' ? '正文' : 'Content'}: ~${(usage.content ?? 0).toLocaleString()} | ${lang === 'zh' ? '会话累计' : 'Session total'}: ~${usage.tokens.toLocaleString()} tokens${usage.source === 'server' ? (lang === 'zh' ? '（服务端真实值）' : ' (server usage)') : (lang === 'zh' ? '（前端估算）' : ' (estimated)')}` : undefined}
+              >
+                {config?.model && <span className="font-mono text-[11px] text-[var(--muted)]">{config.model}</span>}
                 {usage && (
-                  <span className="flex items-center gap-1 text-[var(--fg)]">
-                    <span className="text-[0.6875rem]">≈{usage.tokens.toLocaleString()} tokens</span>
-                    <span className="text-[0.6875rem] text-[var(--muted)]">{busy ? (lang === 'zh' ? '· 生成中…' : '· Generating…') : `· ${usage.speed} t/s`}</span>
+                  <span className="flex items-center gap-1 text-[var(--muted)]">
+                    <span className="font-mono text-[11px]">{lang === 'zh' ? `本轮 ≈${(usage.current ?? usage.tokens).toLocaleString()}` : `turn ≈${(usage.current ?? usage.tokens).toLocaleString()}`}</span>
+                    <span className="font-mono text-[11px] text-[var(--muted)]">{lang === 'zh' ? `· 累计 ≈${usage.tokens.toLocaleString()} tokens` : `· total ≈${usage.tokens.toLocaleString()} tokens`}</span>
+                    <span className="font-mono text-[11px] text-[var(--muted)]">{busy ? (lang === 'zh' ? '· 生成中…' : '· Generating…') : `· ${usage.speed} t/s`}</span>
                   </span>
                 )}
               </p>

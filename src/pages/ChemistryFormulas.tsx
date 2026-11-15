@@ -26,6 +26,7 @@ import {
   Check,
   FlaskConical,
   ChevronDown,
+  GraduationCap,
   RotateCcw,
   Search,
   Square,
@@ -109,6 +110,30 @@ const MODE_LABEL: Record<ChemMode, Bi> = {
 };
 
 const pick = (b: Bi, lang: 'zh' | 'en') => b[lang];
+
+/**
+ * 练习 Tab 的 AI 出题范围：只传考点范围与常见题型，绝不把固定题答案/解析注入 Prompt。
+ * 这样既能让 AI 按当前分类靶向出题，也不会提前泄露页面内练习答案。
+ */
+const PRACTICE_AI_SCOPE: Record<PracticeCategory, { zh: string; en: string }> = {
+  basic: {
+    zh: '当前分类：基础反推。围绕元素与原子团的常见化合价、化合价代数和为零、由化学式反推某元素化合价、判断正误与基础命名出题；使用初中人教版化学口径，题干简洁，答案唯一。',
+    en: 'Current category: Basics. Cover common valences of elements and polyatomic ions, the zero-sum valence rule, deriving an element valence from a formula, true/false and basic naming; use junior-high chemistry scope with concise stems and unique answers.',
+  },
+  pitfall: {
+    zh: '当前分类：易错避坑。围绕 Fe₃O₄ 等混合价态、单质中元素化合价为零、原子团括号与下标、相似化学式（FeO / Fe₂O₃ / Fe₃O₄）、常见错误选项辨析出题；不得直接给出页面固定题答案。',
+    en: 'Current category: Pitfalls. Cover mixed valences such as Fe₃O₄, zero valence in elements, polyatomic-ion parentheses and subscripts, similar formulas (FeO / Fe₂O₃ / Fe₃O₄) and common wrong-option discrimination; do not reveal the fixed practice answers.',
+  },
+  formula: {
+    zh: '当前分类：十字交叉写化学式。围绕阳离子/阴离子电荷、十字交叉、约简、原子团个数大于 1 时加括号、用化合价代数和检验出题；题干与选项使用规范化学式。',
+    en: 'Current category: Cross-rule formulas. Cover cation/anion charges, cross-multiplication, reduction, parentheses for polyatomic ions with count > 1, and checking by the zero-sum valence rule; use standard chemical formulas in stems and options.',
+  },
+  order: {
+    zh: '当前分类：价态排序。围绕同一元素在不同物质中的化合价、常见元素/原子团价态高低、由高到低或由低到高排序出题；避免只替换数字的重复题。',
+    en: 'Current category: Valence ordering. Cover the valence of the same element across different compounds and ordering common element/polyatomic-ion valences from high to low or low to high; avoid repetitive questions that only change numbers.',
+  },
+};
+
 
 const SearchIcon = Search;
 const SpeakIcon = Volume2;
@@ -231,7 +256,7 @@ export default function ChemistryFormulas() {
   // 速查页原子团 Chip：点击就地展开「价态 + 经典化合物」，与元素卡片一致。
   const [activeIonFormula, setActiveIonFormula] = useState<string | null>(null);
 
-  const { setAiCtx } = useAiContext();
+  const { setAiCtx, openQuiz } = useAiContext();
   const { state: speakState, speak, stop: stopSpeak } = useSpeak();
   const speaking = speakState === 'synthesizing' || speakState === 'playing';
 
@@ -348,6 +373,12 @@ export default function ChemistryFormulas() {
         topic: `化合价速查：${symbol}`,
         knowledge: el ? `${el.name.zh}（${el.symbol}）常见化合价：${el.valences.map(formatValence).join(' / ')}。` : `元素 ${symbol}。`,
       });
+    } else if (mode === 'practice') {
+      const categoryName = pick(PRACTICE_CATEGORY_LABEL[practiceCategory], lang);
+      setAiCtx({
+        topic: zh ? `化学式与化合价 · ${categoryName}` : `Chemical Formulas & Valency · ${categoryName}`,
+        knowledge: PRACTICE_AI_SCOPE[practiceCategory][zh ? 'zh' : 'en'],
+      });
     } else {
       setAiCtx({
         topic: zh ? '化学式与化合价' : 'Chemical Formulas and Valence',
@@ -357,7 +388,7 @@ export default function ChemistryFormulas() {
       });
     }
     return () => setAiCtx({});
-  }, [mode, symbol, solverFormula, solverResult, builderResult, zh, setAiCtx]);
+  }, [mode, symbol, solverFormula, solverResult, builderResult, zh, practiceCategory, setAiCtx]);
 
   const filteredElements = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -472,7 +503,7 @@ export default function ChemistryFormulas() {
             }
           />
         </div>
-        <p className="mt-2 text-xs serif-font italic text-[var(--muted)]">
+        <p className="mt-2 max-w-[68ch] text-xs serif-font italic text-[var(--muted)]">
           {zh
             ? '价态速查 → 十字交叉生成 → 由式反推 → 确定性练习。所有结果由纯 TS 内核计算，原子团与下标逐字可核。'
             : 'Reference → cross-rule builder → valence solver → deterministic practice. Everything is computed by a pure-TS kernel.'}
@@ -1132,6 +1163,15 @@ export default function ChemistryFormulas() {
                 {zh ? '已答' : 'Answered'} {Object.keys(answers).length} · {zh ? '答对' : 'Correct'}{' '}
                 {questions.filter((q) => answers[q.id] === q.answer).length}
               </span>
+              <button
+                type="button"
+                onClick={openQuiz}
+                title={zh ? '按当前练习分类让 AI 出题' : 'Ask AI to quiz the current practice category'}
+                className="compact tap32 h-7 inline-flex shrink-0 items-center gap-1 rounded border border-[var(--border)] px-2 py-1 text-xs mono-font text-[var(--fg)] transition-colors hover:border-[var(--fg)]"
+              >
+                <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" />
+                {zh ? '考考你' : 'Quiz'}
+              </button>
               <button
                 type="button"
                 onClick={() => {

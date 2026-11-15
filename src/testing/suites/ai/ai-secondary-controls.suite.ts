@@ -59,7 +59,7 @@ export function registerAiSecondaryControlsTests(test: TestFn): void {
     assert.ok(subtle.length >= 1, `复制回答须保持微底色（实测 ${subtle.length} 处）`);
     assert.ok(
       // 用纯字符串包含断言：类名里有 [ ] ( ) 等字符，写正则容易在转义上悄悄失配
-      ai.includes('group flex w-full items-center justify-between gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--card-bg)] px-3 py-2 text-left text-xs leading-snug text-[var(--fg)]'),
+      ai.includes('group flex w-full items-center justify-between gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--card-bg)] px-3 py-1.5 text-left text-xs leading-snug text-[var(--fg)]'),
       '推荐追问须为细描边卡片、文字左对齐，并挂 tap-area 兜触屏热区',
     );
     assert.match(

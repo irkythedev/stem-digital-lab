@@ -496,6 +496,8 @@ export function buildSystemPrompt(
   labId?: string,
   /** 实验子模式（circle 的 circleMode、construction 的关卡 id）：命中时用更精确的子模式目标。 */
   labSubmode?: string | number,
+  /** 当前思考档位：非 deep 时追加轻思考纪律；deep 用户主动选择时尊重其深度。 */
+  thinkingEffort?: ThinkingEffort,
 ): string {
   const subject = subjectHint || '';
   // 物理分支：优先用调用方给的显式判定（实验页由 labMap[].subjectId 推得，显示名里通常没有「物理」二字），
@@ -549,6 +551,12 @@ export function buildSystemPrompt(
       ? `\n\n【八、本页教学人设】<教学人设> 只调整「怎么讲」，不改变【一、范围与职责】与【三、边界】；人设中的启发式引导要求与【二】阶段规则同向；如发生冲突，严格以【二】阶段矩阵与预测阶段防剧透规则为准，任何情况下人设不得诱导直接给出最终答案——尤其是人设里的「追问」必须写成引导学生自己想的话，不能写成等他回答的问句。\n<教学人设>\n${persona}\n</教学人设>`
       : `\n\n[8. Page teaching persona] <teaching_persona> only changes HOW you explain; it never overrides sections [1] and [3]. Its heuristic guidance must align with the [2] stage rules; where they conflict, the [2] stage matrix and the Predict anti-spoiler rule win absolutely — in no case may the persona lead to giving the final answer, and any "probe" must be phrased as something for the student to think through, never as a question awaiting an answer.\n<teaching_persona>\n${persona}\n</teaching_persona>`
     : '';
+  // 只有用户主动选择 deep 才不追加；其余档位都对不认 API 参数的网关做提示词软约束。
+  const thinkingDiscipline = thinkingEffort === 'deep'
+    ? ''
+    : lang === 'zh'
+      ? '\n\n【思考效率纪律】若模型具备内部思考链（Reasoning），请直奔初中课标核心结论一步到位（内部思考控制在简明篇幅内），严禁对简单代数/化合价算式进行多轮重复验算或车轱辘话循环。'
+      : '\n\n[Thinking efficiency discipline] If the model has an internal reasoning channel, go straight to the middle-school core conclusion in a concise outline; never repeat simple algebra or valence arithmetic in multiple loops or circular re-checking.';
   if (lang === 'zh') {
     return [
       '你是「数理化数字实验室」的初中数理化学习助手，面向初中生（7-9 年级）。',
@@ -607,7 +615,7 @@ export function buildSystemPrompt(
 ].join('\n')
       .replace('{SUBJECT}', subject || '（未指定）')
       .replace('{STAGE}', stageZh)
-      .replace('{READING}', readingRule) + subjectBlock + ref + targetBlock + personaBlock + readingsBlock;
+      .replace('{READING}', readingRule) + subjectBlock + ref + targetBlock + personaBlock + thinkingDiscipline + readingsBlock;
   }
   return [
     'You are the science learning assistant of "STEM Digital Lab" for middle-school students (grades 7-9).',
@@ -658,7 +666,7 @@ export function buildSystemPrompt(
 ].join('\n')
     .replace('{SUBJECT}', subject || 'unspecified')
     .replace('{STAGE}', stageEn)
-    .replace('{READING}', readingRule) + subjectBlock + ref + targetBlock + personaBlock + readingsBlock;
+    .replace('{READING}', readingRule) + subjectBlock + ref + targetBlock + personaBlock + thinkingDiscipline + readingsBlock;
 }
 
 /** 出题角度 */
@@ -1100,6 +1108,54 @@ export interface ThinkingPlan {
   note?: ThinkingNote;
 }
 
+export type ModelFamily = 'deepseek' | 'qwen' | 'kimi' | 'glm' | 'doubao' | 'reasoning' | 'unknown';
+
+/** 聚合网关常见外层前缀/后缀；只做 fingerprint 归一，不改变实际请求的 model 字段。 */
+const MODEL_PREFIXES = ['auto/', 'pro/', 'free/', 'tencent/', 'deepseek-ai/', 'qwen/', 'moonshotai/', 'zhipuai/'];
+
+/** 归一化模型指纹：小写、去首尾空白、剥离聚合网关外层、去掉常见 free/latest 后缀。 */
+export function normalizeModelId(model: string): string {
+  let m = (model || '').trim().toLowerCase();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const prefix of MODEL_PREFIXES) {
+      if (m.startsWith(prefix)) {
+        m = m.slice(prefix.length);
+        changed = true;
+      }
+    }
+    // 任意 provider/namespace 前缀（如 Qwen/Qwen3-32B、tencent/deepseek-ai/...）
+    if (m.includes('/')) {
+      m = m.slice(m.lastIndexOf('/') + 1);
+      changed = true;
+    }
+  }
+  return m
+    .replace(/-free$/i, '')
+    .replace(/:latest$/i, '')
+    .trim();
+}
+
+/**
+ * 跨端点模型指纹预判。
+ * 即使 providerId 为 custom，也尽量从模型名恢复内置家族能力；无法识别才由调用方回退 passthrough。
+ */
+export function inferModelFamily(providerId: string, model: string): ModelFamily {
+  const m = normalizeModelId(model);
+  if (!m) return 'unknown';
+  // 先匹配明确的模型家族；deepseek-r1 必须先于通用 r1 命中。
+  if (/^deepseek(?:[-_]|$)|deepseek[-_]?(?:r1|reasoner|v3)/i.test(m)) return 'deepseek';
+  if (/^qwen|^qwq(?:[-_]|$)/i.test(m)) return 'qwen';
+  if (/^kimi|^moonshot/i.test(m)) return 'kimi';
+  if (/^glm/i.test(m)) return 'glm';
+  if (/^(doubao|seed)(?:[-_]|$)/i.test(m)) return 'doubao';
+  // 混元 / 通用推理模型：hy4free、hunyuan-turbos、o1/o3/o4-mini、裸 r1 等。
+  if (/^(hy4|hunyuan|o[1-4](?:[-_]|$)|r1(?:[-_]|$))/i.test(m)) return 'reasoning';
+  // 只有模型名本身命中家族才推断；未知模型不得靠 provider 兜底放大能力。
+  return 'unknown';
+}
+
 interface ThinkingRule {
   /** 匹配小写后的模型 id（前缀式，先具体后宽泛） */
   match: RegExp;
@@ -1159,6 +1215,8 @@ const THINKING_RULES: ThinkingRule[] = [
   },
   // 智谱 GLM-5 / 5.1 / 4.7 / 4.6 / 4.5：可关闭，力度参数为 5.2 起才有
   { match: /^glm-(5$|5\.1|4\.7|4\.6|4\.5)/, plan: PLANS.toggleOnly },
+  // 聚合网关常见的 glm-5-plus / glm-z1（以及其它 glm-5 变体）：按 GLM 可开关档处理
+  { match: /^glm-5(?:-|$)|^glm-z1(?:-|$)/, plan: PLANS.toggleOnly },
   // 智谱其余 glm 系（含预设 glm-4-flash / glm-4-plus）：不在深度思考支持范围内
   { match: /^glm-/, plan: { available: [], note: 'noThinkingSupport', params: {} } },
   // 阿里云百炼（通义千问）：开关 + 上限。标准档取平台控制台默认上限 4000，深度档放开
@@ -1182,11 +1240,24 @@ const THINKING_RULES: ThinkingRule[] = [
  * 自定义端点一律不猜参数（交给附加参数透传），与「不注入未知字段」的原则一致。
  */
 export function thinkingPlanFor(providerId: string, model: string): ThinkingPlan {
-  if (providerId === 'custom') return { available: [], params: {}, note: 'passthroughOnly' };
-  const m = (model || '').trim().toLowerCase();
+  const m = normalizeModelId(model);
   if (!m) return { available: [], params: {}, note: 'unverified' };
+  // 先复用现有精细规则（例如 kimi-k2.7-code 的「始终思考无可调项」）。
   const rule = THINKING_RULES.find((r) => r.match.test(m));
-  return rule ? { ...rule.plan, available: [...rule.plan.available] } : { available: [], params: {}, note: 'unverified' };
+  if (rule) return { ...rule.plan, available: [...rule.plan.available] };
+  const family = inferModelFamily(providerId, model);
+  if (family === 'deepseek') return { ...PLANS.full, available: [...PLANS.full.available] };
+  if (family === 'qwen') {
+    return { available: ['off', 'standard', 'deep'], params: { off: { enable_thinking: false }, standard: { enable_thinking: true, thinking_budget: 4000 }, deep: { enable_thinking: true } } };
+  }
+  if (family === 'kimi') return PLANS.effortOnly('low', 'max');
+  if (family === 'glm') return PLANS.toggleOnly;
+  if (family === 'doubao') return PLANS.toggleOnly;
+  if (family === 'reasoning') return PLANS.effortOnly('low', 'high');
+  // 非 custom 未识别按旧行为给出未验证；custom 无法识别才 passthroughOnly。
+  return providerId === 'custom'
+    ? { available: [], params: {}, note: 'passthroughOnly' }
+    : { available: [], params: {}, note: 'unverified' };
 }
 
 /**
@@ -1269,6 +1340,10 @@ export interface ThinkingDispatch {
   summaryText: string;
   /** 实际生效的档位；模型无可调档位时为 null（自定义端点恒为 null） */
   effort: ThinkingEffort | null;
+  /** 自动推断出的思考参数（用于 custom 端点 400 时只剥离这一部分） */
+  autoParams?: Record<string, unknown>;
+  /** 用户 extraParamsText 透传的参数（优先级最高，重试时保留） */
+  userParams?: Record<string, unknown>;
 }
 
 /**
@@ -1290,7 +1365,7 @@ export function resolveThinkingDispatch(
   const preset = effort ? buildThinkingParams(cfg.providerId, cfg.model, effort) : {};
   const extra = cfg.providerId === 'custom' ? parseExtraParams(cfg.extraParamsText) : {};
   const params = { ...preset, ...extra };
-  return { params, summaryText: describeThinkingParams(params), effort };
+  return { params, summaryText: describeThinkingParams(params), effort, autoParams: preset, userParams: extra };
 }
 
 /** 流式请求的首包超时：连上了却一个 token 都不吐时，学生只能干等（服务商拥塞或被中间设备挂起） */
@@ -1384,6 +1459,18 @@ function normalizeUsage(u: Record<string, unknown>): StreamUsage {
   return { promptTokens: n(u.prompt_tokens), completionTokens: n(u.completion_tokens), totalTokens: n(u.total_tokens) };
 }
 
+/** custom 网关对自动推断思考参数返回 400 的端点指纹（baseUrl + 归一模型），进程内生效。 */
+const unsupportedThinkingModels = new Set<string>();
+
+/** 供测试/配置切换时清空 400 降级记忆；运行期无 UI 入口。 */
+export function clearUnsupportedThinkingModels(): void {
+  unsupportedThinkingModels.clear();
+}
+
+function thinkingModelKey(cfg: AiConfig): string {
+  return `${normalizeBaseUrl(cfg.baseUrl)}::${normalizeModelId(cfg.model)}`;
+}
+
 /**
  * 流式请求 OpenAI 兼容 chat/completions，逐段回调。
  *
@@ -1399,9 +1486,17 @@ export async function streamChat(
   onReasoning?: (text: string) => void,
   /** 任务分级（默认 chat）：judge/quick 会压低或关闭思考，见 resolveThinkingDispatch */
   task: ThinkingTask = 'chat',
+  /** internal：custom 端点 400 后的一次无自动思考参数重试标记 */
+  retryOn400 = false,
 ): Promise<StreamResult> {
   const url = `${normalizeBaseUrl(cfg.baseUrl)}/chat/completions`;
   const maxOut = resolveMaxTokens(cfg, maxTokens);
+  const dispatch = resolveThinkingDispatch(cfg, task);
+  const autoThinking = cfg.providerId === 'custom' && Object.keys(dispatch.autoParams ?? {}).length > 0;
+  const unsupportedKey = thinkingModelKey(cfg);
+  const skipAutoThinking = cfg.providerId === 'custom' && unsupportedThinkingModels.has(unsupportedKey);
+  // custom 端点：自动推断参数若被网关拒绝，重试时只保留用户手填的 extraParams。
+  const requestParams = skipAutoThinking ? { ...(dispatch.userParams ?? {}) } : dispatch.params;
   // 首包超时：用一个内部 controller 与外层 signal 联动 —— 既能超时中断，又不越权去
   // abort 调用方自己的 controller（调用方要靠它区分「学生点了停止」与「真失败」）。
   const ctrl = new AbortController();
@@ -1454,7 +1549,7 @@ export async function streamChat(
       ...(maxOut ? { max_tokens: maxOut } : {}),
       // 思考强度档位 + 自定义端点透传：与界面「本次下发」留痕共用同一出口
       // （resolveThinkingDispatch），按任务分级（judge/quick 自动压低），界面承诺什么就发什么。
-      ...resolveThinkingDispatch(cfg, task).params,
+      ...requestParams,
     }),
     signal: ctrl.signal,
   }).catch((e: unknown) => {
@@ -1465,6 +1560,24 @@ export async function streamChat(
     throw firstPacketTimedOut ? new Error(`no response in ${Math.round(FIRST_PACKET_TIMEOUT_MS / 1000)}s`) : e;
   });
   if (!res.ok) {
+    // custom 网关常见的兼容性坑：不认识 reasoning_effort/thinking 等字段。
+    // 首次 400 且尚未进入流式读取时，剥离自动推断参数（保留用户 extraParams）后静默重试一次。
+    if (
+      res.status === 400 &&
+      cfg.providerId === 'custom' &&
+      autoThinking &&
+      !skipAutoThinking &&
+      !retryOn400
+    ) {
+      unsupportedThinkingModels.add(unsupportedKey);
+      try {
+        await res.body?.cancel();
+      } catch {
+        /* 响应体已关闭/不可取消：忽略 */
+      }
+      detach();
+      return streamChat(cfg, messages, onDelta, signal, maxTokens, onReasoning, task, true);
+    }
     let detail = '';
     try {
       const j = await res.json();
