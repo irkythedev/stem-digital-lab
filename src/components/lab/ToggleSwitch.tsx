@@ -24,6 +24,14 @@ interface ToggleSwitchProps {
 }
 
 export default function ToggleSwitch({ label, checked, onChange, className = '', compact = false, hideLabel = false }: ToggleSwitchProps) {
+  /**
+   * 尺寸全部走 px 变量，四件套同单位：
+   *   轨道 36×20、内边距 2、圆球 16（= 轨道高 − 2×内边距）
+   *   开启位移 = 轨道净宽 − 圆球 = w − 2·pad − c
+   * 不再写 h-5/w-9/h-4/translate-x-4 这类 rem 类：≥1800px 时根字号被放大到 19px，
+   * rem 轨道会变成 42.75×23.75，而 px 内联尺寸仍是 36×20 → 圆球下沉并越出右边缘。
+   * 垂直居中交给 inline-flex + items-center，不再用 absolute top-*。
+   */
   return (
     <span className={`inline-flex shrink-0 grow-0 whitespace-nowrap select-none items-center gap-1.5 rounded text-[0.6875rem] mono-font leading-none ${compact ? 'h-7' : 'min-h-[40px]'} ${
       checked ? 'text-[var(--fg)]' : 'text-[var(--muted)]'
@@ -33,16 +41,19 @@ export default function ToggleSwitch({ label, checked, onChange, className = '',
         role="switch"
         aria-checked={checked}
         aria-label={label}
-        style={{ width: 36, height: 20, minWidth: 36, minHeight: 20, flex: '0 0 36px' }}
+        style={{
+          '--sw-w': '36px',
+          '--sw-h': '20px',
+          '--sw-pad': '2px',
+          '--sw-c': '16px',
+        } as React.CSSProperties}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 min-w-[36px] shrink-0 grow-0 items-center rounded-full border-0 p-0.5 transition-colors duration-150 ${
+        className={`toggle-switch inline-flex shrink-0 grow-0 items-center rounded-full border-0 transition-colors duration-150 ${
           checked ? 'bg-[var(--fg)]' : 'bg-[var(--border-strong)]'
         }`}
       >
         <span
-          className={`pointer-events-none absolute left-0.5 top-0.5 inline-block h-4 w-4 rounded-full border-0 shadow-sm transition-transform ${checked ? 'bg-[var(--card-bg)]' : 'bg-white'} duration-150 ease-in-out ${
-            checked ? 'translate-x-4' : 'translate-x-0'
-          }`}
+          className={`toggle-switch__thumb pointer-events-none inline-block rounded-full border-0 shadow-sm transition-transform ${checked ? 'bg-[var(--card-bg)]' : 'bg-white'} duration-150 ease-in-out`}
           aria-hidden="true"
         />
       </button>

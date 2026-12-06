@@ -789,6 +789,11 @@ main button.compact {
   main button.compact.tap32 {
     min-height: 2rem;
   }
+  /* 演示 HUD 文字按钮：桌面 compact 收到 32px，触屏回到 40px 并排热区
+     （0,3,0 压过 main button.compact 的 0,1,1，和 AI 弹窗同一套路数） */
+  main button.demo-hud-btn.compact.tap-area {
+    min-height: 2.5rem;
+  }
 }
 /* 中考跟读面板内按钮为紧凑小按钮，不受全局 40px 最小高度影响 */
 .recite-panel button {
@@ -1558,6 +1563,28 @@ html.dark .update-ring-track { stroke-opacity: 0.38; }
    硬像素字号（text-[Npx]）与 SVG 坐标体系不受影响（设计如此） */
 @media (min-width: 1800px) {
   html { font-size: 19px; }
+}
+
+/* 拨动开关：轨道/圆球/位移全部用同一套 px 变量，杜绝 rem 轨道 + px 内联尺寸在
+   ≥1800px（根字号 19px）时的脱节。垂直居中交给 inline-flex + align-items，
+   开启位移 = 轨道净宽 − 圆球 = w − 2·pad − c，任何屏宽下左右留白都等于 pad。 */
+.toggle-switch {
+  box-sizing: border-box;
+  width: var(--sw-w);
+  height: var(--sw-h);
+  min-width: var(--sw-w);
+  min-height: var(--sw-h);
+  flex: 0 0 var(--sw-w);
+  padding: var(--sw-pad);
+}
+.toggle-switch__thumb {
+  box-sizing: border-box;
+  width: var(--sw-c);
+  height: var(--sw-c);
+  flex: 0 0 var(--sw-c);
+}
+.toggle-switch[aria-checked='true'] .toggle-switch__thumb {
+  transform: translateX(calc(var(--sw-w) - 2 * var(--sw-pad) - var(--sw-c)));
 }
 
 /* AI 学习助手面板 · 数学公式字号适配（面板 text-xs 12px，KaTeX 默认 1.21em 偏大） */

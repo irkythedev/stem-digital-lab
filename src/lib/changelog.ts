@@ -18,6 +18,18 @@ export interface ChangelogEntry {
 /** 新版本记录在前。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.55.0',
+    date: '2026-12',
+    zh: [
+      '[新增] 数学新增「三角函数」实验：拖动锐角与斜边，观察 sin、cos、tan、cot 的取值与单位圆几何意义',
+      '[优化] 界面细节与触控体验微调，整体更稳定顺手',
+    ],
+    en: [
+      '[Added] New trigonometry lab in math: drag the acute angle and hypotenuse to see sin, cos, tan, cot values and their unit-circle meaning',
+      '[Improved] Refined interface details and touch interactions for a smoother, steadier experience',
+    ],
+  },
+  {
     version: '0.54.0',
     date: '2026-11',
     zh: [

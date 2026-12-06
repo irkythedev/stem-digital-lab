@@ -165,9 +165,9 @@ export default function App({ initialFallbackHtml = '' }: { initialFallbackHtml?
   const location = useLocation();
   const navigate = useNavigate();
   // GraphLab 样板：二次函数需要 1280px 工作台把画布真正放大；其他页面保持既有版心。
-  const WIDE_LABS = ['/lab/quadratic', '/lab/construction', '/lab/polygon-pi', '/lab/similarity', '/lab/congruence', '/lab/linear', '/lab/inverse', '/lab/circle'];
+  const WIDE_LABS = ['/lab/quadratic', '/lab/construction', '/lab/polygon-pi', '/lab/similarity', '/lab/congruence', '/lab/linear', '/lab/inverse', '/lab/circle', '/lab/trig'];
   const wideLab = WIDE_LABS.includes(location.pathname);
-  const fullCanvasLab = ['/lab/quadratic', '/lab/linear', '/lab/inverse', '/lab/circle', '/lab/congruence', '/lab/similarity', '/lab/polygon-pi', '/lab/construction'].includes(location.pathname);
+  const fullCanvasLab = ['/lab/quadratic', '/lab/linear', '/lab/inverse', '/lab/circle', '/lab/trig', '/lab/congruence', '/lab/similarity', '/lab/polygon-pi', '/lab/construction'].includes(location.pathname);
   const sheetLab = fullCanvasLab;
   // 首屏预渲染骨架只在首次进入时用；一旦用户发生路由跳转就退回普通加载占位。
   const [initialFallback, setInitialFallback] = useState(initialFallbackHtml);

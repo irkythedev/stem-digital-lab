@@ -5,9 +5,9 @@
  * 腾讯混元 provider、长期思考安全阈值与 UI 契约守卫。
  */
 import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import type { TestFn } from '../../harness';
-import { repoPath } from '../../repo-paths';
+import { repoPath, repoTarget } from '../../repo-paths';
 import { AI_PROVIDERS, inferModelFamily, resolveThinkingDispatch } from '../../../lib/ai-config';
 import { extractReasoningDigest } from '../../../lib/ai-reasoning';
 
@@ -49,5 +49,18 @@ export function registerAiHunyuanLongThinkingTests(test: TestFn): void {
     assert.ok(ai.includes('reasoningLockedRef'), '须支持用户锁定展开，不被首字自动收拢');
     assert.ok(!ai.includes('立即出结论'), '立即出结论入口必须移除');
     assert.ok(!ai.includes('reasoningTail(text, 1200)'), '不得保留立即出结论续写逻辑');
+    // src/internal/ 是 NEVER_PUBLIC 物理隔离目录：公网镜像里该文件不存在。
+    // 内网必须守住，公网则条件跳过（与 ui-layer-guards / ai-secondary-controls 同款守卫），
+    // 绝不能让剥离子树后的镜像 npm test 失败。
+    const composerPath = repoTarget('src/internal/ai/InternalChatComposer.tsx');
+    if (existsSync(composerPath)) {
+      const chat = readFileSync(composerPath, 'utf8');
+      assert.ok(chat.includes('safe-area-inset-bottom'), '自由对话输入条须适配移动端安全区');
+      assert.ok(chat.includes('ml-auto flex min-w-0'), '自由对话工具栏须在移动端右对齐');
+      assert.ok(chat.includes('max-sm:h-9 max-sm:self-end max-sm:px-2'), '自由对话发送按钮须保持紧凑移动端尺寸');
+    }
+    const settings = readFileSync(repoPath('src/components/ai/panels/SettingsPanel.tsx'), 'utf8');
+    assert.ok(settings.includes('pb-24'), '设置内容须为移动端吸底栏留出底部空间');
+    assert.ok(settings.includes('max-sm:gap-x-1 max-sm:gap-y-1.5'), '服务商胶囊须有移动端紧凑间距');
   });
 }

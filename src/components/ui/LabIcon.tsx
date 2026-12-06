@@ -273,6 +273,26 @@ export function CircleIcon({ className = '' }: LabIconProps) {
   );
 }
 
+/** 三角函数：正弦波 + 基线（区别于圆的几何图标，一眼可辨） */
+export function TrigIcon({ className = '' }: LabIconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2 12 C 5 4.5, 8 4.5, 11 12 S 17 19.5, 20 12" />
+      <line x1="2" y1="19.5" x2="22" y2="19.5" strokeDasharray="2 2" opacity="0.55" />
+      <circle cx="11" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 /** 质量守恒：托盘天平（底座 + 中央立柱 + 顶端指针刻度 + 两侧吊挂托盘） */
 export function MassIcon({ className = '' }: LabIconProps) {
   return (

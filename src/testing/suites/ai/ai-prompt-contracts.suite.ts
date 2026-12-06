@@ -485,10 +485,10 @@ D. 丁
     }
   });
 
-  test('v2.4：20 实验注册全覆盖，Predict 阶段同样脱敏，PROMPT_VERSION 升级', () => {
+  test('v2.4：21 实验注册全覆盖，Predict 阶段同样脱敏，PROMPT_VERSION 升级', () => {
     assert.equal(PROMPT_VERSION, '2026.11.v4', 'PROMPT_VERSION 必须升级到 v4（S2/S4 提示词加固）');
     const ids = labs.map((l) => l.id);
-    assert.equal(ids.length, 20, 'labs 必须覆盖 20 个实验');
+    assert.equal(ids.length, 21, 'labs 必须覆盖 21 个实验');
     for (const id of ids) {
       assert.ok(LAB_TARGETS[id], `${id} 缺 LAB_TARGETS`);
       assert.ok(EXPLORE_KNOWLEDGE_OVERRIDES[id], `${id} 缺 EXPLORE_KNOWLEDGE_OVERRIDES`);
@@ -528,6 +528,33 @@ D. 丁
     assert.equal(labSubmodeOf('circle', { stage: 'explore' }), undefined, 'circleMode 缺失须安全返回 undefined');
     assert.equal(labSubmodeOf('construction', { stage: 'explore', task: 2 }), 'angle-bisector', 'construction 关卡序号须映射为 id');
     assert.equal(labSubmodeOf('ohm', { stage: 'explore' }), undefined, '无子模式的实验须返回 undefined');
+  });
+
+  test('v2.5：trig 双模式目标、子模式解析与预测阶段比值遮蔽', () => {
+    assert.ok(LAB_TARGETS.trig, 'trig 须有整页探究目标');
+    for (const mode of ['right', 'circle'] as const) {
+      assert.ok(LAB_SUBMODE_TARGETS.trig?.[mode], `trig 缺子模式目标 ${mode}`);
+      assert.equal(resolveLabTarget('trig', mode), LAB_SUBMODE_TARGETS.trig[mode]);
+    }
+    assert.ok(resolveLabTarget('trig', 'right')?.zh.includes('sinA'), '直角三角形子模式须给出定义目标');
+    assert.ok(resolveLabTarget('trig', 'circle')?.zh.includes('单位圆'), '单位圆子模式须给出几何意义目标');
+    assert.equal(labSubmodeOf('trig', { mode: 'circle' }), 'circle');
+    assert.equal(labSubmodeOf('trig', { mode: 'made-up' }), undefined, '非法子模式须安全返回 undefined');
+    assert.equal(resolveLabTarget('trig', 'made-up'), LAB_TARGETS.trig, '未知子模式须回退整页目标');
+
+    // 预测阶段：模式、角、斜边可见，四组比值不得提前泄露
+    const predict = formatLabState('trig', {
+      stage: 'predict', mode: 'right', angle: 30, hypotenuse: 6, refAngle: 'A',
+      sin: 0.5, cos: 0.866, tan: 0.5774, cot: 1.7321,
+    }, 'zh');
+    assert.ok(predict.includes('直角三角形') && predict.includes('当前角 30°'), '预测阶段须保留可调自变量');
+    for (const key of ['sin', 'cos', 'tan', 'cot']) {
+      assert.ok(!predict.includes(`${key} `), `预测阶段不得泄露 ${key} 读数`);
+    }
+    // 探索阶段：奇点读数照实说「无意义」，不出现裸 null
+    const explore = formatLabState('trig', { stage: 'explore', mode: 'circle', angle: 90, tan: '无意义' }, 'zh');
+    assert.ok(explore.includes('tan 无意义'), '奇点须读作无意义');
+    assert.ok(!explore.includes('null'), '不得把 null 原样交给模型');
   });
 
   test('v2.5：inverse 与 circuit-bench 目标补齐——k 的几何意义带 |k| 与增减性象限前提', () => {

@@ -253,6 +253,37 @@ const FIELD_LABEL_BY_LAB: Record<string, Record<string, FieldDef>> = {
       bool: { on: { zh: '已叠合', en: 'overlaid' }, off: { zh: '未叠合', en: 'not overlaid' } },
     },
   },
+  trig: {
+    mode: {
+      zh: '模式',
+      en: 'mode',
+      map: {
+        right: { zh: '直角三角形', en: 'right triangle' },
+        circle: { zh: '单位圆与波形', en: 'unit circle and wave' },
+      },
+    },
+    angle: { zh: '当前角', en: 'current angle', unit: '°' },
+    refAngle: {
+      zh: '参考角',
+      en: 'reference angle',
+      map: { A: { zh: '∠A', en: '∠A' }, B: { zh: '∠B', en: '∠B' } },
+    },
+    hypotenuse: { zh: '斜边 c', en: 'hypotenuse c' },
+    sin: { zh: 'sin', en: 'sin' },
+    cos: { zh: 'cos', en: 'cos' },
+    tan: { zh: 'tan', en: 'tan' },
+    cot: { zh: 'cot', en: 'cot' },
+    smallAngle: {
+      zh: '小角近似',
+      en: 'small-angle view',
+      bool: { on: { zh: '已开启', en: 'on' }, off: { zh: '已关闭', en: 'off' } },
+    },
+    slopeOn: {
+      zh: '切线斜率',
+      en: 'tangent slope',
+      bool: { on: { zh: '已开启', en: 'on' }, off: { zh: '已关闭', en: 'off' } },
+    },
+  },
   similarity: {
     perimeterRatio: { zh: '实测周长比', en: 'measured perimeter ratio' },
     areaRatio: { zh: '实测面积比', en: 'measured area ratio' },
@@ -334,6 +365,7 @@ export const PREDICT_WHITELIST: Record<string, Set<string>> = {
   circle: new Set(['circleMode']),
   'polygon-pi': new Set(['n', 'showOuter']),
   construction: new Set(['task', 'steps']),
+  trig: new Set(['mode', 'angle', 'hypotenuse', 'refAngle']),
   // 物理
   ohm: new Set(['u', 'r', 'element', 'rp', 'switchOn']),
   circuits: new Set(['styleZh', 'styleEn', 'switchOn', 'rList']),
@@ -618,6 +650,10 @@ export function labSubmodeOf(labId: string | null | undefined, state: Record<str
   if (labId === 'construction') {
     const idx = typeof state.task === 'number' && Number.isInteger(state.task) ? state.task : NaN;
     return idx >= 0 && idx < CONSTRUCTION_TASK_IDS.length ? CONSTRUCTION_TASK_IDS[idx] : undefined;
+  }
+  if (labId === 'trig') {
+    const m = state.mode;
+    return m === 'right' || m === 'circle' ? m : undefined;
   }
   return undefined;
 }

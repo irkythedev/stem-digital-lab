@@ -17,7 +17,10 @@ import { clearTokenUsage } from '../../../lib/token-usage';
 import { type TtsConfig } from '../../../lib/tts-config';
 import { resetTtsStatus } from '../../../lib/tts-status';
 import { TTS_SAMPLE } from '../../../lib/use-tts-preview';
-import BenchSelect from '../../ui/BenchSelect';
+import { CossSelect } from '../../ui/coss/Select';
+import { Field, FieldControl, FieldDescription, FieldLabel } from '../../ui/coss/Field';
+import { CossTooltip } from '../../ui/coss/Tooltip';
+import { CossPopover } from '../../ui/coss/Popover';
 import ToggleSwitch from '../../lab/ToggleSwitch';
 import ProviderIcon from '../../ui/ProviderIcon';
 import TtsStatusBadge from '../TtsStatusBadge';
@@ -164,7 +167,7 @@ function SettingsPanelInner({ lang, state, actions, refs }: SettingsPanelProps) 
   const { modelMenuRef } = refs;
   return (
     <>
-<div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 pb-6 space-y-3 text-sm serif-font sm:pb-0 font-sans text-xs" style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}>
+<div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 pb-24 sm:pb-0 space-y-3 text-sm serif-font font-sans text-xs" style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}>
           {/* 设置 Tab：大模型设置 / 语音朗读。两栏共享同一份配置状态，切换不需要重新保存 */}
           <div className="flex items-center gap-1 border-b border-[var(--border)]" role="tablist" aria-label={lang === 'zh' ? '设置分类' : 'Settings sections'}>
             {([['model', lang === 'zh' ? '大模型设置' : 'Model setup'], ['speech', lang === 'zh' ? '语音朗读' : 'Speech']] as const).map(([id, label]) => (
@@ -194,7 +197,7 @@ function SettingsPanelInner({ lang, state, actions, refs }: SettingsPanelProps) 
             {/* 服务商胶囊：固定高度 + 单行不折，品牌微标继承文字色（未选 --muted / 选中 --fg）。
                 h-7 让 6 个胶囊在桌面严格等高；触屏仍由 .tap-area 撑到 40px 命中区，
                 因为两者对所有胶囊同时生效，折行时行高依然整齐，不会出现"一个高一个矮"。 */}
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 sm:gap-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 sm:gap-y-1.5 max-sm:gap-x-1 max-sm:gap-y-1.5">
               {AI_PROVIDERS.map((p) => {
                 const active = providerId === p.id;
                 // 品牌色只在「悬停」或「已选」时点亮；默认随胶囊文字色（未选 --muted）。
@@ -210,7 +213,7 @@ function SettingsPanelInner({ lang, state, actions, refs }: SettingsPanelProps) 
                     onClick={() => selectProvider(p.id)}
                     aria-pressed={active}
                     data-brand={p.id}
-                    className={`ai-provider-chip tap-ai-chip tap-area inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[0.6875rem] leading-none mono-font transition-colors ${
+                    className={`ai-provider-chip tap-ai-chip tap-area inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[0.6875rem] leading-none mono-font transition-colors max-sm:gap-1 max-sm:px-2 max-sm:text-[0.625rem] ${
                       active
                         ? 'border-[var(--fg)]/25 bg-[var(--accent-light)] text-[var(--fg)] font-medium'
                         : 'border-transparent text-[var(--muted)] hover:bg-[var(--accent-light)]/60 hover:text-[var(--fg)]'
@@ -248,30 +251,32 @@ function SettingsPanelInner({ lang, state, actions, refs }: SettingsPanelProps) 
             </div>
           )}
 
-          {/* API Key：标签行右侧带官方入口。链接跟着服务商走（docUrl 来自 AI_PROVIDERS），
-              自定义端点没有 docUrl 就不显示——用户填的是别人家的端点，硬指一个官网等于编造。 */}
-          <div>
-            <div className="mb-1 flex items-baseline justify-between gap-2">
-              <p className="text-[0.6875rem] mono-font text-[var(--muted)]">{`API Key (${providerLabel(provider, lang)})`}</p>
+          {/* coss ui pilot：Base UI Field 接管 API Key 的标签、描述与校验语义 */}
+          <Field className="w-full">
+            <div className="flex w-full items-baseline justify-between gap-2">
+              <FieldLabel htmlFor="ai-api-key">{`API Key (${providerLabel(provider, lang)})`}</FieldLabel>
               {provider.docUrl && (
-                <a
-                  href={provider.docUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-8 shrink-0 items-center gap-0.5 text-xs text-[var(--muted)] transition-colors hover:text-[var(--fg)]"
-                >
-                  {lang === 'zh' ? '获取 Key / 官方文档' : 'Get a key / docs'}
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
+                <CossTooltip label={lang === 'zh' ? `打开 ${providerLabel(provider, lang)} 官方文档` : `Open ${providerLabel(provider, lang)} docs`}>
+                  <a
+                    href={provider.docUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-8 shrink-0 items-center gap-0.5 text-xs text-[var(--muted)] transition-colors hover:text-[var(--fg)]"
+                  >
+                    {lang === 'zh' ? '获取 Key / 官方文档' : 'Get a key / docs'}
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                </CossTooltip>
               )}
             </div>
-            <div className="relative">
-              <input
+            <div className="relative w-full">
+              <FieldControl
+                id="ai-api-key"
                 type={showKey ? 'text' : 'password'}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder="sk-..."
-                className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 pr-8 text-xs text-[var(--fg)] outline-none focus:border-[var(--fg)]"
+                className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 pr-9 text-xs text-[var(--fg)] shadow-[0_1px_0_color-mix(in_srgb,var(--fg)_4%,transparent)] outline-none transition-shadow focus:border-[var(--fg)] focus:ring-2 focus:ring-[var(--fg)]/15"
               />
               <button
                 type="button"
@@ -282,16 +287,15 @@ function SettingsPanelInner({ lang, state, actions, refs }: SettingsPanelProps) 
                 {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               </button>
             </div>
-            {/* 安全声明：只陈述事实（明文存于本机 localStorage），严禁「加密」等不实表述 */}
-            <p className="mt-1 flex items-start gap-1 text-[0.625rem] text-[var(--muted)] leading-snug">
-              <ShieldCheck className="mt-[1px] w-3 h-3 shrink-0" aria-hidden="true" />
+            <FieldDescription className="flex items-start gap-1">
+              <ShieldCheck className="mt-[1px] h-3 w-3 shrink-0" aria-hidden="true" />
               <span>
                 {lang === 'zh'
                   ? '密钥仅保存在本机浏览器的本地存储（localStorage）中，请求直连您所选服务商端点，不上报任何开发者服务器。'
                   : 'The key is kept only in this browser\'s local storage (localStorage); requests go straight to the endpoint you chose and are never sent to any developer server.'}
               </span>
-            </p>
-          </div>
+            </FieldDescription>
+          </Field>
 
           {/* 模型：单行 Combobox（输入框内嵌 ▾）+ 获取模型 / 测试连接 + 常用气泡 */}
           <div>
@@ -419,6 +423,15 @@ function SettingsPanelInner({ lang, state, actions, refs }: SettingsPanelProps) 
             <div className="min-w-0">
               <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <p className="text-xs font-medium text-[var(--fg)]">{lang === 'zh' ? '思考强度' : 'Thinking effort'}</p>
+                <CossPopover content={lang === 'zh'
+                  ? '关闭：直接回答；标准：轻量启发式推理；深度：展开完整推理草稿，Token 消耗会增加。'
+                  : 'Off: answer directly; Standard: light heuristic reasoning; Deep: expand the full reasoning draft and increase token usage.'}>
+                  <button
+                    type="button"
+                    aria-label={lang === 'zh' ? '思考强度说明' : 'Thinking effort help'}
+                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[10px] leading-none text-[var(--muted)] hover:border-[var(--fg)] hover:text-[var(--fg)]"
+                  >?</button>
+                </CossPopover>
                 {thinkingPlan?.note && (
                   <span className="text-[11px] text-[var(--muted)]">
                     {lang === 'zh' ? '当前模型按服务商默认策略处理。' : 'This model follows its provider default policy.'}
@@ -655,8 +668,7 @@ function SettingsPanelInner({ lang, state, actions, refs }: SettingsPanelProps) 
                       return (
                         <div key={key} className="flex items-center gap-2.5 mb-1.5">
                           <span className="w-20 shrink-0 text-[0.625rem] mono-font text-[var(--muted)]">{label}</span>
-                          <BenchSelect
-                            size="setting"
+                          <CossSelect
                             className="sm:w-72 max-w-xs"
                             ariaLabel={label}
                             value={value}
@@ -764,7 +776,7 @@ function SettingsPanelInner({ lang, state, actions, refs }: SettingsPanelProps) 
 
         {/* 操作栏：吸底常驻——表单再长也不会把「保存」挤出可见范围 */}
           <div className="sticky bottom-0 z-sticky-layer -mx-4 px-4 pb-4 pt-2 space-y-1.5 bg-[var(--bg)] border-t border-[var(--border)]">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 gap-y-1.5">
             {config ? (
               <button type="button" onClick={() => setView('chat')} className="tap-primary tap-ai-primary rounded-md px-3 py-1.5 text-xs mono-font border border-transparent text-[var(--muted)] transition-colors hover:bg-[var(--accent-light)] hover:text-[var(--fg)]">
                 {lang === 'zh' ? '返回对话' : 'Back to chat'}

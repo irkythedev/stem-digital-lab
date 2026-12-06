@@ -80,7 +80,7 @@ export default function ExploreStage({
 
   const noteSection = (
       <div className="pt-2 border-t border-[var(--border)] space-y-3">
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <input
             type="text"
             value={note}
@@ -90,13 +90,13 @@ export default function ExploreStage({
             }}
             placeholder={notePlaceholder}
             disabled={recordDisabled}
-            className="flex-1 min-h-[38px] text-xs 2xl:text-sm px-3 py-1.5 border border-[var(--border)] bg-transparent text-[var(--fg)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--fg)] disabled:opacity-50 rounded-sm"
+            className="h-9 min-w-0 flex-1 rounded-sm border border-[var(--border)] bg-transparent px-3 text-xs text-[var(--fg)] placeholder:text-[var(--muted)] focus:border-[var(--fg)] focus:outline-none disabled:opacity-50 2xl:text-sm"
           />
           <button
             type="button"
             onClick={submit}
             disabled={recordDisabled}
-            className="min-h-[38px] text-xs 2xl:text-sm mono-font font-medium px-3.5 py-1.5 border border-[var(--fg)] text-[var(--fg)] hover:bg-[var(--accent-light)] active:scale-95 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent rounded-sm touch-manipulation"
+            className="h-9 shrink-0 whitespace-nowrap rounded-sm border border-[var(--fg)] px-3 text-xs font-medium text-[var(--fg)] transition-colors hover:bg-[var(--accent-light)] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent 2xl:text-sm mono-font touch-manipulation"
           >
             <Pencil className="mr-1.5 inline-block h-3.5 w-3.5 align-[-0.15em]" aria-hidden="true" />
             {recordLabel}

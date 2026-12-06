@@ -354,7 +354,7 @@ export function registerCircuitBenchTests(test: TestFn, skip: SkipFn): void {
 
   test('circuit-bench 路由: 注册表、规范路径与 labHref/labFromPath', async () => {
     const { labs, labMap, labHref, labFromPath, labsForSubject } = await import('../../../lib/labs');
-    assert.equal(labs.length, 20);
+    assert.equal(labs.length, 21);
     assert.equal(labsForSubject('physics').length, 8);
     const lab = labMap['circuit-bench'];
     assert.ok(lab, 'circuit-bench 已注册');
@@ -387,10 +387,10 @@ export function registerCircuitBenchTests(test: TestFn, skip: SkipFn): void {
     assert.equal(regular.length, 7, '物理常规实验为 7 个');
     assert.equal(tools.length, 1, '物理注册表工具台为 1 个');
     assert.equal(regular.length + tools.length, labsForSubject('physics').length, '分组不丢条目');
-    assert.equal(labs.length, 20, '全站条目总数不变');
+    assert.equal(labs.length, 21, '全站条目总数不变');
     // 其他学科：没有注册表工具台，常规实验数量不受影响
     assert.equal(toolsForSubject('math').length, 0);
-    assert.equal(regularLabsForSubject('math').length, 8);
+    assert.equal(regularLabsForSubject('math').length, 9);
     assert.equal(toolsForSubject('chemistry').length, 0);
     assert.equal(regularLabsForSubject('chemistry').length, 4);
 
@@ -431,7 +431,7 @@ export function registerCircuitBenchTests(test: TestFn, skip: SkipFn): void {
     assert.ok(vite.includes('lab.path ?? `/lab/${lab.id}`'), 'sitemap/SEO 未读取 path');
     assert.ok(vite.includes('const path = b.match('), 'parseLabs 未解析 path 字段');
     assert.ok(vite.includes('...(path ? { path } : {})'), 'parseLabs 未把 path 带入 SEO 数据');
-    assert.ok(vite.includes('19 个交互实验 + 6 个工具'), 'GEO 文案需与实际实验/工具数一致');
+    assert.ok(vite.includes('20 个交互实验 + 6 个工具'), 'GEO 文案需与实际实验/工具数一致');
     assert.ok(!vite.includes('16 个交互实验'), 'GEO 文案不得回到旧的实验数口径');
     assert.ok(!vite.includes('15 个交互实验'), 'GEO 文案不得回到旧的实验数口径');
   });
@@ -4252,7 +4252,11 @@ export function registerCircuitBenchTests(test: TestFn, skip: SkipFn): void {
     for (const rel of ['src/pages/ChemistryFormulas.tsx', 'src/components/ai/panels/SettingsPanel.tsx']) {
       const src = readFileSync(resolve(rel), 'utf-8');
       assert.ok(!/<select\b/.test(src), `${rel} 还留着原生 <select>`);
-      assert.ok(/from '\.\.\/(?:\.\.\/)?(?:components\/)?ui\/BenchSelect'/.test(src), `${rel} 未接入应用内下拉`);
+      // AI 设置面板的发音人已迁移到 coss/Base UI Select；两者都属于应用内下拉。
+      assert.ok(
+        /from '\.\.\/(?:\.\.\/)?(?:components\/)?ui\/BenchSelect'/.test(src) || src.includes("from '../../ui/coss/Select'"),
+        `${rel} 未接入应用内下拉`,
+      );
     }
     // 提成共享件后不许反向依赖实验目录，守卫常量与 TOUCH_GUARD 必须同值（否则触屏上
     // 弹层会把手指拖动当成页面滚动，选区也跟着乱走）。

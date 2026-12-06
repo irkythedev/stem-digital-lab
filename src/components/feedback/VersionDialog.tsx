@@ -5,7 +5,6 @@
  * 版本历史面板：点击 Header 版本号弹出，展示面向用户的更新记录。
  */
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { HardDrive, CircleCheck, ChevronDown } from 'lucide-react';
 import { useApp } from '../../lib/app-context';
 import OfflinePackPanel from './OfflinePackPanel';
@@ -13,6 +12,7 @@ import { useOfflinePack } from '../../lib/use-offline-pack';
 import { CHANGELOG } from '../../lib/changelog';
 import { useEscapeKey } from '../../lib/use-escape-key';
 import { useFocusReturn } from '../../lib/use-focus-return';
+import { CossDialog, CossDialogBackdrop, CossDialogPopup, CossDialogPortal } from '../ui/coss/Dialog';
 
 interface VersionDialogProps {
   onClose: () => void;
@@ -79,24 +79,16 @@ export default function VersionDialog({ onClose, elevated = false, hasUpdate = f
     </div>
   );
 
-  return createPortal(
-    /* 拦截层与面板必须处在同一个层叠上下文里才能保证「面板在遮罩之上」。
-       平时包一层 `relative`（z-index:auto，不建上下文，行为与直接挂 body 一致）；
-       从欢迎弹窗打开时再加 `z-modal-top`：建上下文并整体抬到宿主卡片之上。 */
-    <div className={`relative ${elevated ? 'z-modal-top' : ''}`}>
-      {/* 点外关闭：透明拦截层低于卡片（dropdown < tooltip），不会盖住弹层本身 */}
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={closeLabel}
-        onClick={onClose}
-        className="fixed inset-0 z-dropdown cursor-default bg-transparent"
-      />
-      <div
-        className="fixed top-16 right-4 sm:right-6 z-tooltip w-[calc(100vw-2rem)] max-w-sm border border-[var(--border)] bg-[var(--card-bg)] p-4 text-[var(--fg)] shadow-2xl"
-        role="dialog" aria-modal="true"
-        aria-label="version"
-      >
+  return (
+    <CossDialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <CossDialogPortal>
+        <CossDialogBackdrop />
+        <CossDialogPopup
+          className={`fixed top-16 right-4 sm:right-6 w-[calc(100vw-2rem)] max-w-sm border border-[var(--border)] bg-[var(--card-bg)] p-4 text-[var(--fg)] shadow-2xl ${elevated ? 'z-modal-top' : ''}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="version"
+        >
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="t-h2 flex items-center gap-2 font-bold tracking-widest text-[var(--fg)]">
@@ -157,8 +149,8 @@ export default function VersionDialog({ onClose, elevated = false, hasUpdate = f
           )}
         </div>
       </div>
-      </div>
-    </div>,
-    document.body,
+        </CossDialogPopup>
+      </CossDialogPortal>
+    </CossDialog>
   );
 }

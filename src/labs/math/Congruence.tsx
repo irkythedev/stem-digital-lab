@@ -729,7 +729,7 @@ export default function Congruence() {
       <div className="border-t border-[var(--border)] pt-1">
         <div className="grid grid-cols-3 gap-1 sm:grid-cols-6">
           {([['a', 'BC'], ['b', 'CA'], ['c', 'AB']] as const).map(([k, name]) => (
-            <div key={k} className="min-w-0 border border-[var(--border)] px-1.5 py-0">
+            <div key={k} className="min-w-0 border border-[var(--border)] px-2.5 py-1.5">
               <p className="truncate text-[0.5rem] mono-font leading-none text-[var(--muted)]">{t.side} {k}={name}</p>
               <p className="text-[0.625rem] mono-font leading-none tabular-nums text-[var(--fg)]">
                 {r1(refM[k])} <span className="text-[var(--muted)]">/ {candM ? r1(candM[k]) : '—'}</span>
@@ -737,7 +737,7 @@ export default function Congruence() {
             </div>
           ))}
           {([['A', '∠A'], ['B', '∠B'], ['C', '∠C']] as const).map(([k, name]) => (
-            <div key={k} className="min-w-0 border border-[var(--border)] px-1.5 py-0.5">
+            <div key={k} className="min-w-0 border border-[var(--border)] px-2.5 py-1.5">
               <p className="truncate text-[0.5rem] mono-font leading-none text-[var(--muted)]">{t.angle} {name}</p>
               <p className="text-[0.625rem] mono-font leading-none tabular-nums text-[var(--fg)]">
                 {r0(refM[k])}° <span className="text-[var(--muted)]">/ {candM ? `${r0(candM[k])}°` : '—'}</span>
@@ -782,9 +782,9 @@ export default function Congruence() {
               titleSlot={<span className="truncate">{lang === 'zh' ? '判定条件' : 'Condition'} <strong>{t.cond[mode].name}</strong><span className="hidden sm:inline"> · {t.cond[mode].given}</span></span>}
               actionsSlot={<>
                 {mode === 'ssa' && (
-                  <button type="button" onClick={() => pickBranch(displayBranch === 0 ? 1 : 0)} className="compact inline-flex h-7 shrink-0 items-center rounded-full border border-[var(--border)] px-2 text-[0.625rem] text-[var(--muted)] hover:border-[var(--fg)] hover:text-[var(--fg)]">{displayBranch === 0 ? t.altSolutionBtn : t.sameSolutionBtn}</button>
+                  <button type="button" onClick={() => pickBranch(displayBranch === 0 ? 1 : 0)} className="compact inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md border border-[var(--border)] px-2.5 text-xs text-[var(--muted)] hover:border-[var(--fg)] hover:text-[var(--fg)]">{displayBranch === 0 ? t.altSolutionBtn : t.sameSolutionBtn}</button>
                 )}
-                <button type="button" onClick={overlay} className="compact inline-flex h-7 shrink-0 items-center rounded-full border border-[var(--border)] px-2 text-[0.625rem] text-[var(--fg)] hover:bg-[var(--accent-light)]"><Play className="h-3 w-3" aria-hidden="true" /> {t.demoStart}</button>
+                <button type="button" onClick={overlay} className="compact inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--border)] px-2.5 text-xs text-[var(--fg)] hover:bg-[var(--accent-light)]"><Play className="h-3 w-3" aria-hidden="true" /> {t.demoStart}</button>
                 <CanvasZoomControls onZoomIn={() => setViewZoom((z) => Math.min(1.6, z + 0.1))} onZoomOut={() => setViewZoom((z) => Math.max(0.75, z - 0.1))} onReset={resetViewport} />
               </>}
               footerBar={stage === 'predict' ? undefined : measureBar}

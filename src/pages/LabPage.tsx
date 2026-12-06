@@ -97,8 +97,8 @@ export default function LabPage() {
   const Lab = lab.component;
   // 四个新几何实验走 100vh 手眼同屏：压缩页头并隐藏通用“建议流程”段，
   // 阶段提示仍由 StageNav 承担，不丢流程信息。
-  const compactLab = ['construction', 'congruence', 'similarity', 'polygon-pi', 'circle', 'quadratic', 'linear', 'inverse'].includes(lab.id);
-  const fullCanvasLab = ['quadratic', 'linear', 'inverse', 'circle', 'congruence', 'similarity', 'polygon-pi', 'construction'].includes(lab.id);
+  const compactLab = ['construction', 'congruence', 'similarity', 'polygon-pi', 'circle', 'trig', 'quadratic', 'linear', 'inverse'].includes(lab.id);
+  const fullCanvasLab = ['quadratic', 'linear', 'inverse', 'circle', 'trig', 'congruence', 'similarity', 'polygon-pi', 'construction'].includes(lab.id);
   // Ohm：桌面端单独收口为「返回/标题/公式 + StageNav + 动作簇」单行副栏；移动端保留原页头。
   const compactOhm = lab.id === 'ohm';
   // 页头右侧状态徽标（可选）：工作台的 C++ / JS 计算核标识走标准动作簇末尾。

@@ -5,7 +5,7 @@
  * 全局「/ 口袋速查台」索引与纯过滤逻辑。
  *
  * 只聚合本地已打包的数据，不发任何网络请求：
- * - src/lib/labs.ts            20 个实验 + 核心公式
+ * - src/lib/labs.ts            21 个实验 + 核心公式
  * - src/lib/physics-formulas.ts 物理公式
  * - src/lib/elements.ts         118 个元素
  * - src/lib/chemistry/valency.ts 教材常见物质与化合价
@@ -68,6 +68,7 @@ const LAB_ALIASES: Record<string, string> = {
   pulley: 'huailun pulley',
   electrolysis: 'dianjie dianjieshui electrolysis',
   'metal-activity': 'jinshu huodongxing metalactivity',
+  trig: 'sin cos tan cot cotan sanjiao hanshu zhengxian yuxian zhengqie yuqie trigonometry',
 };
 
 const VALENCE_BY_SYMBOL = new Map(VALENCE_ELEMENTS.map((e) => [e.symbol, e]));

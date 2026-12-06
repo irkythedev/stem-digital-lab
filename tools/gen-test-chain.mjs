@@ -53,6 +53,10 @@ const EXCLUDED_ENTRIES = new Map([
     'src/testing/review-process.entry.test.ts',
     '内网评审流程专用，走 npm run test:review',
   ],
+  [
+    'src/testing/architecture-sync.entry.test.ts',
+    '内网架构页同步专用，随 npm run test:review 执行，不进 test:chain',
+  ],
 ]);
 
 const toPosix = (abs) => relative(ROOT, abs).split(sep).join('/');

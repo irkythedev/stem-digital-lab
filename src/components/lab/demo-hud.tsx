@@ -107,7 +107,7 @@ export function CanvasDemoDock({
   bottomBar,
 }: CanvasDemoDockProps) {
   const idleClass =
-    'inline-flex min-h-[40px] min-w-[40px] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card-bg)]/92 px-3 text-[0.6875rem] mono-font text-[var(--fg)] shadow-[var(--elev-md)] backdrop-blur-md transition-colors active:bg-[var(--accent-light)]';
+    'inline-flex min-h-[40px] min-w-[40px] items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card-bg)]/92 px-3 text-xs mono-font text-[var(--fg)] shadow-[var(--elev-md)] backdrop-blur-md transition-colors hover:border-[var(--fg)] active:bg-[var(--accent-light)]';
   const idleButton = (
     <button type="button" onClick={onStart} className={idleClass}>
       <Play className="h-3.5 w-3.5" aria-hidden="true" />
@@ -169,70 +169,76 @@ export default function DemoHud({
       aria-label={labels.title}
       className="flex w-full min-w-0 flex-col gap-1 rounded-xl border border-[var(--border)] bg-[var(--card-bg)]/92 p-1.5 shadow-[var(--elev-md)] backdrop-blur-md"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <button
-          type="button"
-          aria-label={playing ? labels.pause : labels.play}
-          aria-pressed={playing}
-          onClick={onPlayPause}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--fg)] transition-colors active:bg-[var(--accent-light)]"
-        >
-          {playing ? <Pause className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
-        </button>
-        <button
-          type="button"
-          aria-label={labels.prev}
-          onClick={onPrev}
-          disabled={index <= 0}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition-colors active:bg-[var(--accent-light)] disabled:opacity-35"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label={labels.next}
-          onClick={onNext}
-          disabled={index >= total - 1}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition-colors active:bg-[var(--accent-light)] disabled:opacity-35"
-        >
-          <ChevronRight className="h-4 w-4" aria-hidden="true" />
-        </button>
-        <span className="shrink-0 text-[0.625rem] mono-font tabular-nums text-[var(--muted)]">
-          {index + 1}/{total}
-        </span>
-        <button
-          type="button"
-          aria-label={labels.speed}
-          onClick={onSpeed}
-          className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-full px-2 text-[0.625rem] mono-font tabular-nums text-[var(--muted)] transition-colors active:bg-[var(--accent-light)]"
-        >
-          {speed}×
-        </button>
-        <button
-          type="button"
-          aria-label={mode === 'auto' ? labels.auto : labels.step}
-          aria-pressed={mode === 'step'}
-          onClick={onMode}
-          className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] px-2 text-[0.625rem] mono-font text-[var(--fg)] transition-colors active:bg-[var(--accent-light)]"
-        >
-          {mode === 'step' ? labels.step : labels.auto}
-        </button>
-        <button
-          type="button"
-          aria-label={labels.takeover}
-          onClick={onTakeover}
-          className="inline-flex h-10 shrink-0 items-center justify-center rounded-full border border-[var(--fg)] px-2.5 text-[0.625rem] mono-font text-[var(--fg)] transition-colors active:bg-[var(--accent-light)]"
-        >
-          {labels.takeover}
-        </button>
-        <button
-          type="button"
-          aria-label={labels.exit}
-          onClick={onExit}
-          className="ml-auto inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition-colors active:bg-[var(--accent-light)]"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+        {/* 左分区：播放与步进 */}
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label={playing ? labels.pause : labels.play}
+            aria-pressed={playing}
+            onClick={onPlayPause}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[var(--border)] text-[var(--fg)] transition-colors hover:border-[var(--fg)] active:bg-[var(--accent-light)]"
+          >
+            {playing ? <Pause className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            aria-label={labels.prev}
+            onClick={onPrev}
+            disabled={index <= 0}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:text-[var(--fg)] active:bg-[var(--accent-light)] disabled:opacity-35"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={labels.next}
+            onClick={onNext}
+            disabled={index >= total - 1}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:text-[var(--fg)] active:bg-[var(--accent-light)] disabled:opacity-35"
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <span className="shrink-0 px-1 text-xs mono-font tabular-nums text-[var(--muted)]">
+            {index + 1}/{total}
+          </span>
+        </div>
+        {/* 右分区：速度、模式、接管、退出 */}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <button
+            type="button"
+            aria-label={labels.speed}
+            onClick={onSpeed}
+            className="compact demo-hud-btn tap-area inline-flex h-8 shrink-0 items-center justify-center rounded-md px-2 text-xs mono-font tabular-nums text-[var(--muted)] transition-colors hover:bg-[var(--accent-light)] hover:text-[var(--fg)] active:bg-[var(--accent-light)]"
+          >
+            {speed}×
+          </button>
+          <button
+            type="button"
+            aria-label={mode === 'auto' ? labels.auto : labels.step}
+            aria-pressed={mode === 'step'}
+            onClick={onMode}
+            className="compact demo-hud-btn tap-area inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-[var(--border)] px-2.5 text-xs mono-font text-[var(--fg)] transition-colors hover:border-[var(--fg)] active:bg-[var(--accent-light)]"
+          >
+            {mode === 'step' ? labels.step : labels.auto}
+          </button>
+          <button
+            type="button"
+            aria-label={labels.takeover}
+            onClick={onTakeover}
+            className="compact demo-hud-btn tap-area inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-[var(--fg)] bg-[var(--fg)] px-2.5 text-xs mono-font text-[var(--card-bg)] transition-colors hover:bg-[var(--fg)]/90 active:bg-[var(--fg)]/85"
+          >
+            {labels.takeover}
+          </button>
+          <button
+            type="button"
+            aria-label={labels.exit}
+            onClick={onExit}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:text-[var(--fg)] active:bg-[var(--accent-light)]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       <p className="min-w-0 truncate px-1 text-[0.6875rem] mono-font text-[var(--fg)]" aria-live="polite">

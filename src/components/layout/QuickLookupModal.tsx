@@ -11,12 +11,12 @@
  * - Esc / 点遮罩关闭；↑↓ 选择、Enter 打开；打开期间锁 body 滚动。
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Check, Copy, CornerDownLeft, Search } from 'lucide-react';
 import { useApp } from '../../lib/app-context';
 import { useEscapeKey } from '../../lib/use-escape-key';
 import { useLockBodyScroll } from '../../lib/use-lock-body-scroll';
+import { CossDialog, CossDialogBackdrop, CossDialogPopup, CossDialogPortal } from '../ui/coss/Dialog';
 import { isComposingEvent } from '../../lib/ime';
 import Formula from '../ui/Formula';
 import {
@@ -132,14 +132,19 @@ export default function QuickLookupModal({ onClose }: QuickLookupModalProps) {
   };
 
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-overlay flex items-start justify-center bg-black/45 px-3 backdrop-blur-sm sm:px-6"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      role="presentation"
-    >
+  return (
+    <CossDialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <CossDialogPortal>
+        <CossDialogBackdrop className="bg-black/45" />
+        <CossDialogPopup
+          className="fixed inset-0 flex items-start justify-center px-3 sm:px-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label={zh ? '口袋速查台' : 'Pocket quick lookup'}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+        >
       <div
-        className="mt-[12dvh] flex max-h-[72dvh] w-full max-w-[720px] flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card-bg)] shadow-2xl"
+        className="mt-[12dvh] flex max-h-[72dvh] w-full max-w-[720px] flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] shadow-[var(--elev-lg)]"
         role="dialog"
         aria-modal="true"
         aria-label={zh ? '口袋速查台' : 'Pocket quick lookup'}
@@ -258,7 +263,8 @@ export default function QuickLookupModal({ onClose }: QuickLookupModalProps) {
           <span className="tabular-nums">{orderedResults.length}</span>
         </div>
       </div>
-    </div>,
-    document.body,
+        </CossDialogPopup>
+      </CossDialogPortal>
+    </CossDialog>
   );
 }

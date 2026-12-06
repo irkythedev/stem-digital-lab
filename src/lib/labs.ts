@@ -19,7 +19,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { SubjectId } from './subjects';
 import type { LabIconProps } from '../components/ui/LabIcon';
-import { SimilarityIcon, PolygonIcon, ConstructionIcon, TriangleIcon, ParabolaIcon, HyperbolaIcon, OhmIcon, NeutralizationIcon, LinearIcon, CircuitsIcon, CircuitBenchIcon, LensIcon, CircleIcon, MassIcon, BuoyancyIcon, LeverIcon, PressureIcon, PulleyIcon, ElectrolysisIcon, MetalIcon } from '../components/ui/LabIcon';
+import { SimilarityIcon, PolygonIcon, ConstructionIcon, TriangleIcon, ParabolaIcon, HyperbolaIcon, TrigIcon, OhmIcon, NeutralizationIcon, LinearIcon, CircuitsIcon, CircuitBenchIcon, LensIcon, CircleIcon, MassIcon, BuoyancyIcon, LeverIcon, PressureIcon, PulleyIcon, ElectrolysisIcon, MetalIcon } from '../components/ui/LabIcon';
 import CircuitEngineBadge from '../labs/physics/circuit-bench/CircuitEngineBadge';
 
 /**
@@ -41,6 +41,7 @@ const Congruence = lazy(() => import('../labs/math/Congruence'));
 const Similarity = lazy(() => import('../labs/math/Similarity'));
 const PolygonPi = lazy(() => import('../labs/math/PolygonPi'));
 const Construction = lazy(() => import('../labs/math/Construction'));
+const Trig = lazy(() => import('../labs/math/Trig'));
 const MassConservation = lazy(() => import('../labs/chemistry/MassConservation'));
 const Buoyancy = lazy(() => import('../labs/physics/Buoyancy'));
 const Lever = lazy(() => import('../labs/physics/Lever'));
@@ -291,6 +292,20 @@ export const labs: LabMeta[] = [
     category: 'geometry',
     beta: true,
 
+  },
+  {
+    id: 'trig',
+    subjectId: 'math',
+    name: { zh: '三角函数', en: 'Trigonometric Functions' },
+    description: { zh: '拖动锐角与斜边，观察 sin、cos、tan、cot 的比值如何保持或变化', en: 'Drag the acute angle and hypotenuse to see how sin, cos, tan and cot behave' },
+    aiKnowledge: '实验目的：在直角三角形与单位圆中理解正弦、余弦、正切、余切的定义和变化规律。操作要点：直角三角形模式下拖动锐角顶点或滑块改变 θ（5°–85°）与斜边 c，可点 30°/45°/60° 快速取特殊角，也可拖动顶点；点画布上的 ∠A、∠B 圆弧可切换参考角，虚线小三角形演示同角缩放时比值不变。单位圆模式拖圆周上的点改变 0°–360° 的角，终边交单位圆得 sin、cos，延长到 x=1 的切线得 tan，交 y=1 的切线得 cot，右侧正弦波形同步移动；另有「小角近似」「切线斜率」两个开关。关键规律：sinA = 对边/斜边、cosA = 邻边/斜边、tanA = 对边/邻边、cotA = 邻边/对边；同角缩放时四组比值不变；sin²A + cos²A = 1，tanA·cotA = 1，sinA = cos(90°−A)；30°/45°/60° 有精确根式；tan 在 90°+180°k、cot 在 180°k 处无意义；小角时 sinθ < θ < tanθ 且 sinθ/θ → 1；sin 波形切线斜率等于 cosθ。考点：锐角三角函数定义、特殊角函数值、同角三角函数关系、互余两角关系、单位圆与弧度制。',
+    icon: TrigIcon,
+    component: Trig,
+    category: 'function',
+    meta: {
+      grade: { zh: '人教版 九下第28章 · 拓展', en: 'PEP · G9 Ch.28 · Extension' },
+      formula: 'sin A = a / c',
+    },
   },
   {
     id: 'mass-conservation',

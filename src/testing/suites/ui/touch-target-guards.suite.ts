@@ -271,4 +271,10 @@ export function registerTouchTargetGuardsTests(test: TestFn): void {
     assert.match(header, /2xl:max-w-7xl flex-wrap items-center justify-between/, '顶栏容器须 flex-wrap');
     assert.match(header, /ml-auto flex min-w-0 flex-wrap items-center justify-end/, '右簇须可换行收缩');
   });
+
+  test('coss UI 交互控件：自定义触发器必须有 40px 触控热区', () => {
+    const select = readSrc('src/components/ui/coss/Select.tsx', 'utf8');
+    assert.match(select, /min-h-10/, 'coss Select 触发器须保持 40px 触控地板');
+    assert.match(select, /rounded-lg/, 'coss Select 触发器须保留纸墨圆角');
+  });
 }

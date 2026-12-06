@@ -85,6 +85,7 @@ const CMD_ZH: Record<string, string> = {
   sin: '正弦',
   cos: '余弦',
   tan: '正切',
+  cot: '余切',
   '%': '百分之',
   ' ': ' ',
   ',': '，',
@@ -727,6 +728,12 @@ const hSuperscript = (ctx: Ctx): void => {
   ctx.i++;
   const sup = readGroup(ctx);
   if (!sup) return;
+  // 角度符号：30^\circ / 30^{\circ} / 30° → 「30 度」，避免把 circ 当命令逐字念
+  if (sup === '\\circ' || sup === '\\degree' || sup === '°') {
+    ctx.sp.out.push(' 度');
+    ctx.sp.lastPhysFactor = false;
+    return;
+  }
   if (ctx.phys && /^\d$/.test(sup) && (sup === '2' || sup === '3')) {
     const last = ctx.sp.last;
     if (Object.values(PHYS_UNIT_ZH).includes(last)) {
@@ -1010,6 +1017,7 @@ const CMD_EN: Record<string, string> = {
   sin: 'sine',
   cos: 'cosine',
   tan: 'tangent',
+  cot: 'cotangent',
 };
 
 /** 数字 → 英文序数词（1st/2nd/3rd/4th…；仅正整数） */
@@ -1167,6 +1175,20 @@ const enSuperscript: EnCharHandler = (ctx) => {
   ctx.i++;
   const sup = readEnArg(ctx);
   if (!sup) return;
+  // 角度符号：30^\circ / 30^{\circ} / 30° → "30 degrees"
+  if (sup === '\\circ' || sup === '\\degree' || sup === '°') {
+    ctx.out.push(' degrees ');
+    return;
+  }
+  // 无花括号的 ^\circ：readEnArg 只吃掉反斜杠并返回 '\\'，命令名还在输入流里
+  if (sup === '\\') {
+    const m = ctx.tex.slice(ctx.i).match(/^(circ|degree)\b/);
+    if (m) {
+      ctx.i += m[0].length;
+      ctx.out.push(' degrees ');
+      return;
+    }
+  }
   // 各分支都以空格收尾（修复 #5）：Q=I^2Rt 原本读成 "I squaredRt"，词被粘在一起
   if (/^\d+$/.test(sup)) {
     const num = parseInt(sup, 10);

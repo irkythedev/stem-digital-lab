@@ -201,8 +201,8 @@ import { describe, test, setup, runAll } from './testing/harness';
 /* ── Lab registration ── */
 
 describe('Lab registration', () => {
-  test('has 20 registered labs', () => {
-    assert.equal(labs.length, 20);
+  test('has 21 registered labs', () => {
+    assert.equal(labs.length, 21);
   });
 
   test('every lab has required fields', () => {
@@ -226,7 +226,7 @@ describe('Lab registration', () => {
   });
 
   test('labsForSubject returns correct counts', () => {
-    assert.equal(labsForSubject('math').length, 8);
+    assert.equal(labsForSubject('math').length, 9);
     assert.equal(labsForSubject('physics').length, 8);
     assert.equal(labsForSubject('chemistry').length, 4);
   });
@@ -235,8 +235,8 @@ describe('Lab registration', () => {
     const beta = betaLabsForSubject('math');
     assert.equal(beta.length, 4);
     assert.deepEqual(new Set(beta.map((lab) => lab.id)), new Set(['congruence', 'similarity', 'polygon-pi', 'construction']));
-    assert.equal(visibleLabsForSubject('math', false).length, 4);
-    assert.equal(visibleLabsForSubject('math', true).length, 8);
+    assert.equal(visibleLabsForSubject('math', false).length, 5);
+    assert.equal(visibleLabsForSubject('math', true).length, 9);
     assert.ok(visibleLabsForSubject('math', false).every((lab) => !lab.beta));
   });
 
@@ -1214,18 +1214,18 @@ describe('计数口径（注册表真值 ↔ 对外文案）', () => {
   const LOOKUP_TOOLS = 5;
   const TOOL_TOTAL = LOOKUP_TOOLS + toolLabs;
 
-  test('注册表真值：19 个常规实验 + 6 个工具（5 查表 + 1 工具台）', () => {
-    assert.equal(regularLabs, 19, `常规实验数变了就须同步全站文案：实测 ${regularLabs}`);
+  test('注册表真值：20 个常规实验 + 6 个工具（5 查表 + 1 工具台）', () => {
+    assert.equal(regularLabs, 20, `常规实验数变了就须同步全站文案：实测 ${regularLabs}`);
     assert.equal(toolLabs, 1, `工具台数变了就须同步全站文案：实测 ${toolLabs}`);
-    assert.equal(regularLabs + TOOL_TOTAL, 25, '可互动页面总数（实验 + 工具）应仍为 25');
+    assert.equal(regularLabs + TOOL_TOTAL, 26, '可互动页面总数（实验 + 工具）应仍为 26');
   });
 
   const SURFACES: [string, string[]][] = [
-    ['index.html', ['19 个交互实验', '6 个工具']],
-    ['README.md', ['19 个交互实验 + 6 个工具', '19 interactive labs + 6 tools', 'All 19 labs and all 6 tool pages']],
-    ['src/lib/use-page-meta.ts', ['19 个交互实验 + 6 个工具']],
-    ['vite.config.ts', ['19 个交互实验 + 6 个工具']],
-    ['src/lib/i18n.ts', ['19 个实验都按', 'All 19 labs run']],
+    ['index.html', ['20 个交互实验', '6 个工具']],
+    ['README.md', ['20 个交互实验 + 6 个工具', '20 interactive labs + 6 tools', 'All 20 labs and all 6 tool pages']],
+    ['src/lib/use-page-meta.ts', ['20 个交互实验 + 6 个工具']],
+    ['vite.config.ts', ['20 个交互实验 + 6 个工具']],
+    ['src/lib/i18n.ts', ['20 个实验都按', 'All 20 labs run']],
   ];
 
   const STALE = [
@@ -1300,9 +1300,9 @@ describe('计数口径（注册表真值 ↔ 对外文案）', () => {
     // 与架构源文件的同步、脱敏规则由内网专用检查负责（公网树没有这些源文件）。
     const publicArch = 'public/architecture.html';
     const publicArchSrc = readFileSync(publicArch, 'utf8');
-    assert.ok(publicArchSrc.includes('19 实验 + 6 工具'), `${publicArch} 缺少现行口径「19 实验 + 6 工具」`);
+    assert.ok(publicArchSrc.includes('20 实验 + 6 工具'), `${publicArch} 缺少现行口径「20 实验 + 6 工具」`);
     assert.doesNotMatch(publicArchSrc, /15 实验 \+ [56] 工具/, `${publicArch} 仍含旧口径「15 实验 + ? 工具」`);
-    assert.ok(publicArchSrc.includes('19 labs + 6 tools'), `${publicArch} 缺少英文口径「19 labs + 6 tools」`);
+    assert.ok(publicArchSrc.includes('20 labs + 6 tools'), `${publicArch} 缺少英文口径「20 labs + 6 tools」`);
   });
 });
 

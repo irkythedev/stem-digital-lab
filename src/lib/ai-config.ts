@@ -358,6 +358,7 @@ export const LAB_TARGETS: Record<string, { zh: string; en: string }> = {
   circle: { zh: '垂径定理、圆周角定理与直径所对圆周角的结论', en: 'the chord theorem, inscribed-angle theorem and angle in a semicircle' },
   'polygon-pi': { zh: '内接/外切正多边形逼近 π 的上下界与收敛规律', en: 'the lower/upper bounds and convergence of inscribed/circumscribed polygons approximating π' },
   construction: { zh: '垂直平分线、角平分线、垂线的尺规作图依据', en: 'the ruler-and-compass basis for perpendicular bisectors, angle bisectors and perpendiculars' },
+  trig: { zh: '锐角三角函数的定义、特殊角函数值与同角/互余关系；单位圆中四组函数值的几何意义与奇点', en: 'the definitions of the acute-angle trigonometric functions, special-angle values, same-angle and complementary-angle relations, and the geometric meaning and singularities of the four functions on the unit circle' },
   ohm: { zh: '欧姆定律中电压、电流、电阻的定量关系', en: 'the quantitative relation among voltage, current and resistance in Ohm’s law' },
   circuits: { zh: '串联/并联电路的电流、电压分配规律', en: 'current and voltage distribution in series and parallel circuits' },
   // circuit-bench 是自由拓扑工作台：目标不锁定单一结论，而是「学生自己连出的那张电路」
@@ -422,6 +423,16 @@ export const LAB_SUBMODE_TARGETS: Record<string, Record<string, { zh: string; en
       en: 'the basis of dropping a perpendicular from an external point: the perpendicular segment is shortest, and equal-radius arcs are symmetric (arc centred at P cutting the line at two points, then bisect that chord)',
     },
   },
+  trig: {
+    right: {
+      zh: '直角三角形中锐角三角函数的定义：sinA = 对边/斜边、cosA = 邻边/斜边、tanA = 对边/邻边、cotA = 邻边/对边，以及 30°/45°/60° 的特殊值与 sin²A+cos²A=1、tanA·cotA=1、sinA=cos(90°−A)',
+      en: 'the definitions of the acute-angle trigonometric functions in a right triangle (sin A = opposite/hypotenuse, cos A = adjacent/hypotenuse, tan A = opposite/adjacent, cot A = adjacent/opposite), the exact values at 30°/45°/60°, and sin²A+cos²A=1, tan A·cot A=1, sin A=cos(90°−A)',
+    },
+    circle: {
+      zh: '单位圆中 sin、cos、tan、cot 的几何意义（坐标与切线上的有向线段）、0°–360° 的符号与周期变化，以及 tan 在 90°+180°k、cot 在 180°k 处无意义',
+      en: 'the geometric meaning of sin, cos, tan and cot on the unit circle (coordinates and directed segments on the tangents), their signs and periodic change over 0°–360°, and why tan is undefined at 90°+180°k and cot at 180°k',
+    },
+  },
 };
 
 /**
@@ -452,6 +463,7 @@ export const EXPLORE_KNOWLEDGE_OVERRIDES: Record<string, string> = {
   circle: '实验目的：观察圆中线段与角度的关系。操作要点：拖动圆上的点改变位置，观察线段长度与角度的变化。',
   'polygon-pi': '实验目的：观察正多边形边数增加时周长、面积与圆的关系。操作要点：拖动边数 n 或点边数翻倍，记录多边形与圆的差值变化。',
   construction: '实验目的：练习用直尺和圆规完成基本作图。操作要点：过两点作直线、以点为圆心作圆，利用交点继续作图，记录作图步骤和图形是否满足要求。',
+  trig: '实验目的：观察直角三角形与单位圆中 sin、cos、tan、cot 的取值和图形位置。操作要点：在直角三角形模式改变锐角与斜边，在单位圆模式拖动圆周上的点，记录四组读数和对应线段的变化。',
   ohm: '实验目的：探究电流与电压、电阻的定量关系。操作要点：调节滑动变阻器或电源电压，读取电流表与电压表示数；改变电阻重复测量。',
   circuits: '实验目的：比较串联与并联电路中电流、电压的分配。操作要点：分别连接串联、并联电路，闭合开关，读取各表读数并比较。',
   'circuit-bench': '工具定位：电学仿真工作台，可自由连接元件并改变电路。操作要点：点接线柱连线，双击开关或检查器切换通断，运行/暂停仿真并记录读数。',

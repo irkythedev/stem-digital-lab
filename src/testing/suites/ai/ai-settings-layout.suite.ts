@@ -144,7 +144,7 @@ export function registerAiSettingsLayoutTests(test: TestFn): void {
       // 行距必须 ≥ 伪元素外扩之和，否则换行后上下两行互压（页脚图标踩过同一个坑）
       assert.match(ai, /flex flex-wrap items-center gap-x-1\.5 gap-y-2 sm:gap-y-1\.5/, 'chips 容器纵向行距须 ≥8px（±4 + ±4），桌面仍 6px');
       // P0：滚动容器底部安全隙，否则内容末段永远落在吸底栏的 69px 带里
-      assert.match(ai, /overflow-y-auto overscroll-contain px-4 pt-4 pb-6 space-y-3 text-sm serif-font sm:pb-0/, '设置滚动区须移动端 pb-6（吸底栏安全隙）、桌面仍 pb-0');
+      assert.match(ai, /overflow-y-auto overscroll-contain px-4 pt-4 pb-24 sm:pb-0 space-y-3 text-sm serif-font font-sans text-xs/, '设置滚动区须移动端 pb-24（吸底栏安全隙）、桌面仍 sm:pb-0');
       // 三处「只在移动端生效」必须带 max-sm / sm: 前缀，否则桌面盒模型会跟着变（用户要求桌面 100% 冻结）
       assert.match(ai, /whitespace-nowrap max-sm:min-h-\[34px\]/, '辅助按钮的 34px 须限定 max-sm（桌面保持自然高）');
     }

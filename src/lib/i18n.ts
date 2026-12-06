@@ -180,7 +180,7 @@ export const translations = {
     // 快速上手指引：4 条纵向导览行（横向覆盖全站，不偏向单一学科）
     lensOutOfBench: '光屏已超出光具座量程',
     guideCard1Title: '三幕探究闭环',
-    guideCard1Desc: '19 个实验都按「预测 → 探索 → 结论」走：先写下猜想，再动手操作，最后对照结论',
+    guideCard1Desc: '20 个实验都按「预测 → 探索 → 结论」走：先写下猜想，再动手操作，最后对照结论',
     guideCard2Title: '三科各有玩法',
     guideCard2Desc: '数学拖动参数看点线变化 · 物理合开关、滑块调参、拖砝码与探针测量 · 化学滴液观察颜色与曲线',
     guideCard3Title: '可视化展台与速查',
@@ -393,7 +393,7 @@ export const translations = {
     // Quick start: four vertical step rows (cover the whole site, not one subject)
     lensOutOfBench: 'Screen exceeds optical bench limit',
     guideCard1Title: 'Three-stage inquiry',
-    guideCard1Desc: 'All 19 labs run predict → explore → conclude: write your guess, then experiment, then compare with the conclusion',
+    guideCard1Desc: 'All 20 labs run predict → explore → conclude: write your guess, then experiment, then compare with the conclusion',
     guideCard2Title: 'Each subject plays differently',
     guideCard2Desc: 'Maths: drag parameters and watch lines change · Physics: close switches, tune sliders, drag weights and read probes · Chemistry: add drops and watch colour and curves',
     guideCard3Title: 'Visual dashboards & references',

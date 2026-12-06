@@ -258,6 +258,17 @@ export function registerLatexTtsTests(test: TestFn): void {
     assert.ok(!sanitizeMrSpoken('Ca(OH)2').includes('('), '括号不得原样留给 TTS');
   });
 
+  test('三角函数朗读：cot 读余切，角度符号读「度」而非 circ', () => {
+    assert.equal(latexToSpeech('\\cot A'), '余切 A');
+    assert.equal(latexToSpeech('\\cot A', 'en'), 'cotangent A');
+    assert.ok(latexToSpeech('30^\\circ').includes('30 度'), '无花括号角度须读「度」');
+    assert.ok(latexToSpeech('30^{\\circ}').includes('30 度'), '带花括号角度须读「度」');
+    assert.ok(latexToSpeech('\\tan 45^\\circ').includes('45 度'), 'tan 角度不得读成 circ 次方');
+    assert.ok(!latexToSpeech('\\tan 45^\\circ').includes('circ'), '中文侧不得漏出 circ');
+    assert.equal(latexToSpeech('30^\\circ', 'en'), '30 degrees');
+    assert.equal(latexToSpeech('30^{\\circ}', 'en'), '30 degrees');
+  });
+
   test('带空格的减号与真负号区分朗读', () => {
     assert.equal(latexToSpeech('5 - 3'), '5 减 3');
     assert.equal(latexToSpeech('x - y'), 'x 减 y');
