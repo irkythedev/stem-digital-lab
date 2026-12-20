@@ -204,6 +204,8 @@ export interface QuizBatchParse {
   short: boolean;
   /** 空串 = 无需修复；否则是给模型看的修复原因 */
   reason: string;
+  /** L1 自洽校验筛掉的坏题（零 Token；丢弃不静默，供调用方提示/记录） */
+  droppedInvalid: QuizQuestion[];
 }
 
 /** 带完整性判定的批量解析（解析端与提示词共用同一个哨兵常量） */
@@ -211,15 +213,16 @@ export function parseQuizBatchChecked(raw: string, expected: number): QuizBatchP
   const text = raw || '';
   const complete = text.includes(QUIZ_SENTINEL);
   const items = parseQuizBatch(text.split(QUIZ_SENTINEL).join('\n'), expected);
-  const short = items.length < expected;
-  const reason = items.length === 0
+  const [valid, droppedInvalid] = validateQuizQuestionConsistency(items);
+  const short = valid.length < expected;
+  const reason = valid.length === 0
     ? '没有解析出任何一道题'
     : short
-      ? `只解析出 ${items.length} 道题，达不到要求的 ${expected} 道`
+      ? `只解析出 ${valid.length} 道题，达不到要求的 ${expected} 道`
       : !complete
         ? '缺少结束标记，末题可能被截断'
         : '';
-  return { items, complete, short, reason };
+  return { items: valid, complete, short, reason, droppedInvalid };
 }
 
 /** 题干去重：修复重试最容易产生重复题，用题干前 40 字（去空白）做键 */
@@ -375,4 +378,149 @@ function judgeSingle(stu: string, ans: string): boolean {
 /** 判断字符串在数值后是否还带字母（用于阻止把 "0.5A" 与 "0.5" 误判为纯数值比较） */
 function hasAlphabeticAfterNumber(s: string): boolean {
   return /[a-zа-я]|[A-Z]|°|℃/i.test(s.replace(/^\s*-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/, ''));
+}
+
+/* ── 零信任：截断抢救 + L1 自洽校验（纯逻辑，无 UI、无网络） ── */
+
+/**
+ * 从被截断的 JSON 对象数组原文里抢救「已完整闭合」的顶层 {...}。
+ *
+ * 为什么不用正则：题干/解析里合法地含有转义引号（\"）与 LaTeX 花括号（\\frac{a}{b}），
+ * 任何「匹配到下一个 }」的正则都会被这些假边界骗到。这里用一遍状态机扫描：
+ *   - inString：只在非字符串内才认结构字符，转义符（\\）成对消费；
+ *   - depth：花括号计数，0 时截取完整对象（数组方括号不参与配对，顶层对象直接落在 depth 0→1→0）。
+ * 截断尾巴（最后一个未闭合对象）天然被丢弃——半道题比少一道题更害人。
+ *
+ * 返回按出现顺序的对象原文；一个都没闭合就返回空数组。
+ */
+export function salvageJsonObjectsFromTruncatedArray(raw: string): string[] {
+  const s = raw || '';
+  const out: string[] = [];
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let start = -1;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (c === '\\') {
+        escaped = true;
+      } else if (c === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (c === '"') {
+      inString = true;
+      continue;
+    }
+    if (c === '{') {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (c === '}') {
+      if (depth > 0) {
+        depth--;
+        if (depth === 0 && start >= 0) {
+          out.push(s.slice(start, i + 1));
+          start = -1;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 解析「选项字母 + 标点」前缀（A. A、 A) A．(A) 等），返回剥离后的选项正文。
+ * 用于选项去重比对：模型常给每个选项重复带上字母前缀，剥掉才能比出真重复。
+ */
+function stripOptionPrefix(o: string): string {
+  return (o || '')
+    .replace(/^\s*[（(]\s*[A-Da-d]\s*[）)]\s*/, '') // (A) 形态
+    .replace(/^\s*[A-Da-d]\s*[.、)．:：]\s*/, '')   // A. / A、 / A) 形态
+    .trim();
+}
+
+/**
+ * L1 逐题自洽校验（零 Token）：只靠题面自身的内部一致性筛掉坏题，批量里其他题不受牵连。
+ *
+ * 筛的依据（全部可在题面内判定，不需要模型/网络）：
+ *   ① 基本完整性：题干非空；选择题有 ≥2 个选项且 answerIdx 落在选项范围内；
+ *      填空题（options 为空、answerIdx 恒 -1，见文件头说明）不套选项规则，只要求 fillAnswers 非空；
+ *   ② 选项去重：剥离空白与「A.」类字母前缀后归一，出现重复选项 → 整题不可信（模型常在
+ *      截断重生成时抄错行，「A. 5 Ω」与「B. 5Ω」就是同一项被写了两遍）；
+ *   ③ 解析与答案自相矛盾（核心）：解析的**收尾结论**指了另一个字母 → 这题的答案字段不可信。
+ *      只认结论引导词（故选 / 因此选 / 综上所述 / 答案选|为|是 / Answer）**最后一次**出现，
+ *      并列排除项里提到的字母（「A 项错误…B 有误，故选 C」）绝不误伤——排除句里没有引导词。
+ *
+ * 返回 [保留的题, 被筛掉的题]：丢弃不静默，调用方可据此记录与提示。
+ */
+export function validateQuizQuestionConsistency(
+  items: QuizQuestion[],
+): [kept: QuizQuestion[], dropped: QuizQuestion[]] {
+  const kept: QuizQuestion[] = [];
+  const dropped: QuizQuestion[] = [];
+  for (const q of items) {
+    const bad = !quizQuestionSelfConsistent(q);
+    (bad ? dropped : kept).push(q);
+  }
+  return [kept, dropped];
+}
+
+/** 单题自洽判定（validateQuizQuestionConsistency 的内部实现，独立成函数便于测试注入） */
+function quizQuestionSelfConsistent(q: QuizQuestion): boolean {
+  const stem = (q.question || '').trim();
+  if (!stem) return false;
+  if (q.type === 'fill') {
+    // 填空：不套选项规则（options=[] answerIdx=-1 是合法形态）；但必须有可判分的标准答案
+    return q.fillAnswers.length > 0;
+  }
+  // 选择题：基本完整性
+  if (q.options.length < 2 || q.answerIdx < 0 || q.answerIdx >= q.options.length) return false;
+  // 选项去重：剥前缀 + 归一空白后两两比对
+  const norm = q.options.map((o) => stripOptionPrefix(o).replace(/\s+/g, ''));
+  for (let i = 0; i < norm.length; i++) {
+    if (!norm[i]) return false; // 空选项同样是坏题
+    for (let j = i + 1; j < norm.length; j++) {
+      if (norm[i] === norm[j]) return false;
+    }
+  }
+  // 解析收尾结论 vs answerIdx：只认结论引导词的最后一次出现
+  const conclusion = extractConclusionLetter(q.explanation || '');
+  if (conclusion && conclusion.charCodeAt(0) - 65 !== q.answerIdx) return false;
+  return true;
+}
+
+/** 结论引导词（按优先级排列；解析必须以这些词引出最终选择才可信） */
+const CONCLUSION_PATTERNS: RegExp[] = [
+  /故选\s*[:：]?\s*([A-Da-d])/g,
+  /因此选\s*[:：]?\s*([A-Da-d])/g,
+  /综上(?:所述)?\s*[,，]?\s*选\s*[:：]?\s*([A-Da-d])/g,
+  /答案\s*(?:选|为|是|应选)\s*[:：]?\s*([A-Da-d])/g,
+  /正确答案\s*(?:是|为)\s*[:：]?\s*([A-Da-d])/g,
+  /Answer\s*[:：]?\s*\(?([A-Da-d])\)?/gi,
+];
+
+/**
+ * 从解析文本提取「最终结论」字母：取所有引导词命中里**位置最靠后**的那次，
+ * 排除性提及（「A 项错误」「B 有误」）不含引导词，天然不参与匹配。
+ * 注意：不能按模式数组顺序取「最后命中的模式」——「答案为 A？不对…故选 D」里
+ * 「答案为」模式排在后面但位置靠前，语义上的最终结论是位置最靠后的那次。
+ */
+function extractConclusionLetter(explanation: string): string {
+  let last = '';
+  let lastAt = -1;
+  for (const re of CONCLUSION_PATTERNS) {
+    re.lastIndex = 0; // 全局正则是状态化的：逐题复用前必须归零
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(explanation)) !== null) {
+      if (m.index > lastAt) {
+        lastAt = m.index;
+        last = m[1].toUpperCase();
+      }
+    }
+  }
+  return last;
 }

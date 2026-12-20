@@ -212,6 +212,10 @@ export default function useQuizSession(deps: QuizSessionDeps) {
       addTokenUsage(config?.model, promptTokens * attempts + estimateTokens(full));
       refreshTokenUsage();
       let parsed = parseQuizBatchChecked(full, count);
+      // L1 自洽校验已把坏题筛进 droppedInvalid（零 Token）：丢弃不静默，留痕进开发者日志
+      if (parsed.droppedInvalid.length > 0) {
+        logPromptIssue('quiz-l1-filter', `L1 校验剔除 ${parsed.droppedInvalid.length} 道自洽性不过关的题（选项重复/解析与答案矛盾）`);
+      }
       if (parsed.reason) {
         logPromptIssue('quiz-parse', `${parsed.reason}${outcome === 'limit' ? '（端点已按输出上限截断）' : outcome === 'cut' ? '（连接被中途切断）' : ''}`);
         // 一次修复重试：只回灌上一次输出的尾部，要求补出缺失题目（无对话窗口，学生无法自己重来）

@@ -1420,6 +1420,43 @@ export const FIRST_PACKET_TIMEOUT_MS = 20000;
 export const STALL_TIMEOUT_MS = 60000;
 
 /**
+ * 单次请求的总时长闸：停滞闸只盯「增量间隔」，盯不住「每 30s 滴一个 keep-alive 字节、
+ * 正文永远不来」的僵尸流（实测存在于部分代理网关）。没有总闸，这类流会一直挂着，
+ * 学生只能干等或自己点停止。默认 300s（5 分钟）够任何正常回答跑完。
+ */
+export const TOTAL_TIMEOUT_MS = 300000;
+
+/** 首包前自动重试的状态码白名单：请求一个字都没换来才允许重试（严格防拼贴，见下）。 */
+const PRE_FIRST_TOKEN_RETRIABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+/** Retry-After 解析失败时的兜底退避（毫秒） */
+const RETRY_BACKOFF_DEFAULT_MS = 1000;
+/** 退避时长钳制区间：短了没意义、长了学生等不起（真实网关可能回 Retry-After: 60） */
+const RETRY_BACKOFF_MIN_MS = 500;
+const RETRY_BACKOFF_MAX_MS = 5000;
+
+/**
+ * 解析 Retry-After 头：支持「秒数」与 HTTP-Date 两种形态（RFC 7231 允许两者）。
+ * 返回毫秒并钳制进 [RETRY_BACKOFF_MIN_MS, RETRY_BACKOFF_MAX_MS]；解析不出回默认值。
+ * 独立成纯函数便于回归测试（各网关的写法五花八门，钳制逻辑必须可单测）。
+ */
+export function parseRetryAfterMs(value: string | null | undefined, now: number = Date.now()): number {
+  const v = (value ?? '').trim();
+  if (!v) return RETRY_BACKOFF_DEFAULT_MS;
+  // 允许带符号的整数秒：负数/0 属于端点给出的无效值，回默认退避而不是当 0 处理
+  if (/^[+-]?\d+$/.test(v)) {
+    const sec = Number(v);
+    if (!Number.isFinite(sec) || sec <= 0) return RETRY_BACKOFF_DEFAULT_MS;
+    return Math.min(RETRY_BACKOFF_MAX_MS, Math.max(RETRY_BACKOFF_MIN_MS, sec * 1000));
+  }
+  const at = Date.parse(v);
+  if (!Number.isFinite(at)) return RETRY_BACKOFF_DEFAULT_MS;
+  const delta = at - now;
+  if (delta <= 0) return RETRY_BACKOFF_MIN_MS; // 已过期：立刻重试，但至少给最小退避
+  return Math.min(RETRY_BACKOFF_MAX_MS, Math.max(RETRY_BACKOFF_MIN_MS, delta));
+}
+
+/**
  * 各链路的默认输出上限（tokens）。undefined = 不下发 max_tokens。
  *
  * 为什么对话 / 出题 / 归纳都不再封顶：思考型模型把思考算进输出上限（llama.cpp / vLLM / R1 类同此），
@@ -1520,6 +1557,44 @@ function thinkingModelKey(cfg: AiConfig): string {
  */
 type AiTelemetryStatus = 'streaming' | 'done' | 'error' | '400-fallback';
 
+/** streamChat 的测试/内部可调参数：生产调用一律走默认值，只有单测注入毫秒级时长。 */
+export interface StreamChatOpts {
+  /** 首包超时（默认 FIRST_PACKET_TIMEOUT_MS） */
+  firstPacketMs?: number;
+  /** 增量间隔停滞超时（默认 STALL_TIMEOUT_MS） */
+  stallMs?: number;
+  /** 单次请求总时长超时（默认 TOTAL_TIMEOUT_MS） */
+  totalMs?: number;
+}
+
+/** 读 opt（undefined → 生产默认常量） */
+function optMs(o: StreamChatOpts | undefined, k: keyof StreamChatOpts, fallback: number): number {
+  const v = o?.[k];
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback;
+}
+
+/** reader.cancel() 的收口上限：cancel 回调挂死时最多等这么久就放行失败路径（毫秒） */
+const CANCEL_DEADLINE_MS = 200;
+
+/** 可中断的退避睡眠：signal 触发即立刻返回（true=被中断），不干等满时长。 */
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve(true);
+      return;
+    }
+    const t = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(false);
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(t);
+      resolve(true);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 function emitAiTelemetry(detail: {
   model: string;
   status: AiTelemetryStatus;
@@ -1548,6 +1623,10 @@ export async function streamChat(
   task: ThinkingTask = 'chat',
   /** internal：custom 端点 400 后的一次无自动思考参数重试标记 */
   retryOn400 = false,
+  /** internal：超时时长注入（单测毫秒级用）；生产一律 undefined 走默认常量 */
+  opts?: StreamChatOpts,
+  /** internal：首包前可重试次数余量（外层重试入口递减；生产调用默认 1） */
+  preFirstTokenRetriesLeft = 1,
 ): Promise<StreamResult> {
   const streamStartedAt = Date.now();
   let firstTokenAt: number | null = null;
@@ -1584,13 +1663,16 @@ export async function streamChat(
     if (signal.aborted) ctrl.abort();
     else signal.addEventListener('abort', onOuterAbort, { once: true });
   }
+  const firstPacketMs = optMs(opts, 'firstPacketMs', FIRST_PACKET_TIMEOUT_MS);
+  const stallMs = optMs(opts, 'stallMs', STALL_TIMEOUT_MS);
+  const totalMs = optMs(opts, 'totalMs', TOTAL_TIMEOUT_MS);
   let firstPacket = false;
   let firstPacketTimedOut = false;
   const firstPacketTimer = setTimeout(() => {
     if (firstPacket) return;
     firstPacketTimedOut = true;
     ctrl.abort();
-  }, FIRST_PACKET_TIMEOUT_MS);
+  }, firstPacketMs);
   // 中途停滞看门狗：首包一到就撤掉首包闸，改由「停滞闸」盯增量之间的间隔
   let stalled = false;
   let stallTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1603,8 +1685,15 @@ export async function streamChat(
     stallTimer = setTimeout(() => {
       stalled = true;
       ctrl.abort();
-    }, STALL_TIMEOUT_MS);
+    }, stallMs);
   };
+  // 总时长闸：停滞闸按「增量间隔」判定，盯不住每 30s 滴一个 keep-alive 字节的僵尸流。
+  // 总闸与停滞闸互相独立：任一触发都 abort（abortError 里按各自标志换人话）。
+  let totalTimedOut = false;
+  const totalTimer = setTimeout(() => {
+    totalTimedOut = true;
+    ctrl.abort();
+  }, totalMs);
   const markFirstPacket = () => {
     if (firstPacket) return;
     firstPacket = true;
@@ -1614,6 +1703,7 @@ export async function streamChat(
   const detach = () => {
     clearTimeout(firstPacketTimer);
     clearStall();
+    clearTimeout(totalTimer);
     signal?.removeEventListener('abort', onOuterAbort);
   };
   const res = await fetch(url, {
@@ -1637,9 +1727,36 @@ export async function streamChat(
     // 学生主动点停止的 AbortError 由 reportAiFailure 内部识别并跳过，不误判为故障。
     reportAiFailure(cfg, e);
     emitStream('error', { error: e instanceof Error ? e.message : String(e) });
-    throw firstPacketTimedOut ? new Error(`no response in ${Math.round(FIRST_PACKET_TIMEOUT_MS / 1000)}s`) : e;
+    throw firstPacketTimedOut ? new Error(`no response in ${Math.round(firstPacketMs / 1000)}s`) : e;
   });
   if (!res.ok) {
+    // 首包前限流/瞬时故障的自动退避重试（max 1 次）：此刻一个 token 都没收到，
+    // 重发是「重新问一次」，不存在拼贴风险；一旦首包已到（见下方流式路径），绝不重试。
+    // 与上面的 400 思考参数剥离重试正交：400 不是瞬时故障，走各自的降级通道。
+    if (
+      PRE_FIRST_TOKEN_RETRIABLE_STATUS.has(res.status) &&
+      preFirstTokenRetriesLeft > 0 &&
+      !signal?.aborted
+    ) {
+      const retryAfterMs = parseRetryAfterMs(res.headers.get('retry-after'));
+      try {
+        await res.body?.cancel();
+      } catch {
+        /* 响应体已关闭/不可取消：忽略 */
+      }
+      detach();
+      const abortedDuringBackoff = await sleepAbortable(retryAfterMs, signal);
+      if (abortedDuringBackoff) {
+        // 学生点了停止：按中止处理，绝不再发（也不给 reportAiFailure 记一笔故障）
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      emitStream('streaming', { error: `HTTP ${res.status} · retrying once after ${Math.round(retryAfterMs)}ms` });
+      return streamChat(
+        cfg, messages, onDelta, signal, maxTokens, onReasoning, task,
+        // retryOn400 原样透传（两套重试正交：这次重试若撞上 400，剥离降级仍要可用）
+        retryOn400, opts, preFirstTokenRetriesLeft - 1,
+      );
+    }
     // custom 网关常见的兼容性坑：不认识 reasoning_effort/thinking 等字段。
     // 首次 400 且尚未进入流式读取时，剥离自动推断参数（保留用户 extraParams）后静默重试一次。
     if (
@@ -1657,7 +1774,7 @@ export async function streamChat(
       }
       detach();
       emitStream('400-fallback', { error: 'HTTP 400 · retrying without auto thinking params' });
-      return streamChat(cfg, messages, onDelta, signal, maxTokens, onReasoning, task, true);
+      return streamChat(cfg, messages, onDelta, signal, maxTokens, onReasoning, task, true, opts, preFirstTokenRetriesLeft);
     }
     let detail = '';
     try {
@@ -1703,9 +1820,25 @@ export async function streamChat(
       onDelta(text);
     }
   });
+  // 读循环必须能被 abort 打断：僵尸流的 reader.read() 在生产端停摆后**永不返回**，
+  // 连 reader.cancel() 都救不了已挂起的那个 read（实测）。把 read 与 abort 信号竞速：
+  // 任何闸（首包/停滞/总时长）或学生停止触发 abort，readPromise 立即让位给 abortPromise。
+  const abortPromise = new Promise<never>((_, reject) => {
+    ctrl.signal.addEventListener('abort', () => {
+      reject(totalTimedOut
+        ? new Error(`no completion in ${Math.round(totalMs / 1000)}s`)
+        : stalled
+          ? new Error(`stalled for ${Math.round(stallMs / 1000)}s`)
+          : firstPacketTimedOut
+            ? new Error(`no response in ${Math.round(firstPacketMs / 1000)}s`)
+            : new DOMException('Aborted', 'AbortError'));
+    }, { once: true });
+  });
+  let cancelDeadlineTimer: ReturnType<typeof setTimeout> | undefined;
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const chunk = await Promise.race([reader.read(), abortPromise]);
+      const { done, value } = chunk as ReadableStreamReadResult<Uint8Array>;
       if (done) break;
       armStall(); // 每收到一段就重置停滞闸：停滞按「增量间隔」判定，与总时长无关
       buf += decoder.decode(value, { stream: true });
@@ -1753,9 +1886,11 @@ export async function streamChat(
     emitStream('done');
     return { text: full, finishReason, usage, complete };
   } catch (e) {
-    // 停滞是「我们自己掐的」，要换成人能看懂的说明；其余原样上抛给调用方分类
-    if (stalled) emitStream('error', { error: `stalled for ${Math.round(STALL_TIMEOUT_MS / 1000)}s` });
-    if (stalled) throw new Error(`stalled for ${Math.round(STALL_TIMEOUT_MS / 1000)}s`);
+    // 闸掐断（停滞/总时长）换成人话；学生停止保持 AbortError 语义；其余原样上抛
+    if (totalTimedOut) emitStream('error', { error: `no completion in ${Math.round(totalMs / 1000)}s` });
+    if (totalTimedOut) throw new Error(`no completion in ${Math.round(totalMs / 1000)}s`);
+    if (stalled) emitStream('error', { error: `stalled for ${Math.round(stallMs / 1000)}s` });
+    if (stalled) throw new Error(`stalled for ${Math.round(stallMs / 1000)}s`);
     // 中途被切断（网关超时/代理挂断）但已经收到正文：这不是「这次没结果」，而是「没写完」——
     // 返回已收到的部分并标 complete=false，让学生看到内容 + 「继续生成」，而不是整段消失。
     // 学生自己点停止（外层 signal 已 abort）不在此列：那一条路要保留「已停止」的语义。
@@ -1774,11 +1909,22 @@ export async function streamChat(
     detach();
     // 收口：正常结束、首包超时、调用方 abort 三条路径都要显式释放读取器，
     // 否则流被中断时连接与锁会悬着（旧实现没有这层，靠浏览器回收）。
+    // 挂起（未决）的 read() 本身不 cancel 出来：reader.cancel() 会等底层
+    // cancel 回调确认，而病态网关的 cancel 回调可能永不返回（实测会挂死失败路径），
+    // 所以先把未决 read 竞速成已拒绝，再 await cancel 兜住常规路径。
     try {
-      await reader.cancel();
+      // 仍以 await reader.cancel() 为常规收口（烟雾契约），但挂死风险由竞速兜底：
+      // cancel 回调永不返回（病态网关实测）时最多等 CANCEL_DEADLINE_MS 就放行失败路径
+      await Promise.race([
+        reader.cancel(),
+        new Promise((resolve) => {
+          cancelDeadlineTimer = setTimeout(resolve, CANCEL_DEADLINE_MS);
+        }),
+      ]);
     } catch {
       /* 流已结束或已取消：忽略 */
     }
+    if (cancelDeadlineTimer) clearTimeout(cancelDeadlineTimer);
     try {
       reader.releaseLock();
     } catch {
@@ -1804,12 +1950,12 @@ export async function streamChatWithRecovery(
   onReasoning?: (text: string) => void,
   task: ThinkingTask = 'chat',
 ): Promise<{ result: StreamResult; recovered: boolean; attempts: number }> {
-  const first = await streamChat(cfg, messages, onDelta, signal, maxTokens, onReasoning, task);
+  const first = await streamChat(cfg, messages, onDelta, signal, maxTokens, onReasoning, task, false, undefined, 1);
   if (classifyStreamOutcome(first) !== 'empty') return { result: first, recovered: false, attempts: 1 };
   // 用户主动停止 / 已中止：不自动重试
   if (signal?.aborted) return { result: first, recovered: false, attempts: 1 };
   const recoverCfg: AiConfig = { ...cfg, maxOutputTokens: undefined };
-  const second = await streamChat(recoverCfg, messages, onDelta, signal, undefined, onReasoning, 'judge');
+  const second = await streamChat(recoverCfg, messages, onDelta, signal, undefined, onReasoning, 'judge', false, undefined, 1);
   return { result: second, recovered: true, attempts: 2 };
 }
 

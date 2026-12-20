@@ -18,6 +18,18 @@ export interface ChangelogEntry {
 /** 新版本记录在前。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.55.1',
+    date: '2026-12',
+    zh: [
+      '[优化] AI 问答更稳定：服务繁忙时自动重试，长时间无响应会自动中断并给出提示',
+      '[优化] AI 出题质量自检：自动过滤选项重复、答案与解析矛盾的题目，出题更可靠',
+    ],
+    en: [
+      '[Improved] More reliable AI answers: automatically retries when the service is busy, and stops stalled responses with a clear message',
+      '[Improved] AI quiz quality checks: automatically filters out questions with duplicate options or answers contradicting their explanations',
+    ],
+  },
+  {
     version: '0.55.0',
     date: '2026-12',
     zh: [
